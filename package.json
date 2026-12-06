@@ -1,0 +1,15 @@
+{
+  "name": "agri-matching-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "แพลตฟอร์มจับคู่อุปสงค์-อุปทานสินค้าเกษตร ภาคเหนือตอนล่าง 1 พร้อมแบบจำลอง Multi-Objective Optimization",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

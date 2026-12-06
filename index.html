@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ตลาดจับคู่เกษตร ภาคเหนือตอนล่าง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="./src/styles.css">
+<style>
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="topband"><div class="wrap topbar">
+  <div class="brand"><b>ตลาดจับคู่เกษตร</b><span>ภาคเหนือตอนล่าง 1</span></div>
+  <div class="roundbox">
+    <div class="stat"><span class="k">จับคู่ได้</span><span class="v" id="hd-match">–</span></div>
+    <div class="stat"><span class="k">f1 เวลา</span><span class="v" id="hd-f1">–</span></div>
+    <div class="stat"><span class="k">f2 แปลงไม่ได้ขาย</span><span class="v" id="hd-f2">–</span></div>
+    <div class="stat"><span class="k">f3 ต้นทุน</span><span class="v" id="hd-f3">–</span></div>
+    <div class="stat"><span class="k">f4 CVaR</span><span class="v" id="hd-f4">–</span></div>
+    <button class="btn btn-pri" id="run">รันรอบจับคู่</button>
+  </div>
+</div></div>
+
+<div class="tabsband"><div class="wrap"><div class="tabs" role="tablist">
+  <button class="tab" role="tab" id="tab-farmer" aria-selected="true" aria-controls="v-farmer">เกษตรกร</button>
+  <button class="tab" role="tab" id="tab-buyer" aria-selected="false" aria-controls="v-buyer">ผู้ประกอบการ</button>
+  <button class="tab" role="tab" id="tab-admin" aria-selected="false" aria-controls="v-admin">แอดมิน</button>
+  <button class="tab" role="tab" id="tab-db" aria-selected="false" aria-controls="v-db">ฐานข้อมูล</button>
+</div></div></div>
+
+<main class="wrap">
+
+<section class="view" id="v-farmer" role="tabpanel" aria-labelledby="tab-farmer">
+  <div class="cols">
+    <div class="col-side">
+      <div class="panel">
+        <div class="phead"><h2>แปลงของฉัน</h2></div>
+        <div class="field"><label for="f-pick">เลือกแปลง</label><select id="f-pick"></select></div>
+        <div class="field"><label for="f-name">ชื่อกลุ่มหรือเจ้าของแปลง</label><input type="text" id="f-name"></div>
+        <div class="two">
+          <div class="field"><label for="f-dist">อำเภอ</label><input type="text" id="f-dist"></div>
+          <div class="field"><label for="f-prov">จังหวัด</label><select id="f-prov"></select></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="f-prod">ชนิดผลผลิต</label><select id="f-prod"></select></div>
+          <div class="field"><label for="f-area">เนื้อที่ปลูก (ไร่)</label><input type="number" id="f-area" min="1" max="500" step="1"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="f-price">ราคาที่ต้องการ (บาท/กก.)</label><input type="number" id="f-price" min="1" max="30" step="0.1"></div>
+          <div class="field"><label for="f-size">ขนาดผล</label><select id="f-size">
+            <option value="L">ใหญ่</option><option value="M">กลาง</option><option value="S">เล็ก</option></select></div>
+        </div>
+        <div class="field"><label for="f-flower">วันที่หัวปลีออก</label><input type="date" id="f-flower">
+          <span class="hint" id="f-harvest">–</span></div>
+        <div class="field"><label for="f-seed">สัดส่วนเครือที่มีเม็ด</label><input type="number" id="f-seed" min="0" max="0.5" step="0.001">
+          <span class="hint" id="f-seedhint">–</span></div>
+        <div class="field"><label for="f-geo">พิกัดแปลง (ละติจูด, ลองจิจูด)</label>
+          <div class="geo"><input type="text" id="f-geo" inputmode="decimal" placeholder="เช่น 16.83, 100.43"><button class="btn btn-sm" id="f-locate" type="button">ใช้ตำแหน่งปัจจุบัน</button></div>
+          <span class="hint" id="f-geohint">–</span></div>
+        <div class="check"><input type="checkbox" id="f-gap"><label for="f-gap">ได้รับรองมาตรฐาน GAP แล้ว<br><span class="sub">ลองติ๊กแล้วดูว่าผู้รับซื้อเปิดเพิ่มกี่ราย</span></label></div>
+        <div class="note note-mut" id="f-supply">–</div>
+        <div class="btnrow">
+          <button class="btn btn-sm" id="f-add">เพิ่มแปลงใหม่</button>
+          <button class="btn btn-sm btn-warn" id="f-del">ลบแปลงนี้</button>
+        </div>
+      </div>
+    </div>
+    <div class="col-main">
+      <div class="panel">
+        <div class="phead"><h2>ข้อเสนอที่ได้รับรอบนี้</h2><p id="f-offersum">–</p></div>
+        <div class="scroll"><table id="f-offers"></table></div>
+        <div class="note note-mut">กดปฏิเสธแล้วคู่นั้นจะถูกตัดออกจากเซต A และระบบจะจัดแผนใหม่ให้ทันที</div>
+      </div>
+      <div class="panel">
+        <div class="phead"><h2>ผู้รับซื้อที่ยังจับคู่ไม่ได้</h2><p>เหตุผลมาจากกฎในออนโทโลยี</p></div>
+        <div class="scroll"><table id="f-rejects"></table></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-buyer" role="tabpanel" aria-labelledby="tab-buyer" hidden>
+  <div class="cols">
+    <div class="col-main">
+      <div class="panel" style="gap:10px">
+        <div class="phead"><h2 id="b-name">–</h2><p id="b-meta">–</p></div>
+      </div>
+      <div class="grid cards" id="b-tiles"></div>
+      <div class="panel">
+        <div class="phead"><h2>แผนจัดซื้อที่แนะนำ</h2><p id="b-plantag">–</p></div>
+        <div class="scroll"><table id="b-plan"></table></div>
+        <div id="b-short"></div>
+        <div class="btnrow"><button class="btn btn-sm" id="b-copy">คัดลอกแผนเป็น CSV</button></div>
+        <pre id="b-csv" hidden></pre>
+      </div>
+      <div class="panel">
+        <div class="phead"><h2>ติดตามการขนส่ง</h2><p id="b-shipsum">–</p></div>
+        <div class="mapbox"><svg id="b-map" role="img" aria-label="แผนที่เส้นทางขนส่งจากแปลงถึงผู้ประกอบการ"></svg></div>
+        <div class="legend">
+          <span><span class="ln ln-planned"></span>รอเกษตรกรยืนยัน</span>
+          <span><span class="ln ln-ready"></span>รอออกรถ</span>
+          <span><span class="ln ln-transit"></span>กำลังขนส่ง</span>
+          <span><span class="ln ln-delivered"></span>ส่งครบแล้ว</span>
+          <span><span class="ln ln-problem"></span>มีปัญหา</span>
+        </div>
+        <div class="scroll"><table id="b-ship"></table></div>
+        <div class="note note-mut">กดออกรถได้เมื่อเกษตรกรยืนยันข้อเสนอในหน้าเกษตรกรแล้ว ตำแหน่งรถบนแผนที่ประมาณจากเวลาที่ออกรถเทียบกับเวลาเดินทาง (ยังไม่ได้เชื่อม GPS ของรถ) แผนที่เป็นแผนผังจากพิกัด ไม่ใช่แผนที่ถนน</div>
+      </div>
+      <div class="panel">
+        <div class="phead"><h2>ทางเลือกบน Pareto front</h2><p>คลิกจุดใดก็ได้เพื่อเลือกแผนนั้น</p></div>
+        <svg class="chart" id="b-chart" viewBox="0 0 480 268" role="img" aria-label="กราฟทางเลือกแผน แกนนอนคือเวลาขนส่งรวม แกนตั้งคือต้นทุนรวม"></svg>
+        <div class="legend"><span><span class="dot"></span>แผนที่เลือก</span><span>วงกลมใหญ่ = ความเสี่ยงขาดส่งสูง</span></div>
+      </div>
+    </div>
+    <div class="col-side">
+      <div class="panel">
+        <div class="phead"><h2>ความต้องการซื้อ</h2></div>
+        <div class="field"><label for="b-pick">เลือกผู้ประกอบการ</label><select id="b-pick"></select></div>
+        <div class="field"><label for="b-bname">ชื่อ</label><input type="text" id="b-bname"></div>
+        <div class="two">
+          <div class="field"><label for="b-demand">ปริมาณ (ตัน)</label><input type="number" id="b-demand" min="1" max="2000" step="1"></div>
+          <div class="field"><label for="b-max">ราคารับซื้อสูงสุด</label><input type="number" id="b-max" min="1" max="30" step="0.1"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="b-from">เริ่มรับของได้</label><input type="date" id="b-from"></div>
+          <div class="field"><label for="b-due">รับของได้ถึง</label><input type="date" id="b-due"></div>
+        </div>
+        <div class="checkrow">
+          <div class="check"><input type="checkbox" id="b-gap"><label for="b-gap">ต้อง GAP</label></div>
+          <div class="check"><input type="checkbox" id="b-large"><label for="b-large">ผลใหญ่</label></div>
+          <div class="check"><input type="checkbox" id="b-seed"><label for="b-seed">ไม่มีเม็ด</label></div>
+        </div>
+        <div class="btnrow">
+          <button class="btn btn-sm" id="b-add">เพิ่มผู้ประกอบการ</button>
+          <button class="btn btn-sm btn-warn" id="b-del">ลบรายนี้</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="phead"><h2>น้ำหนักความสำคัญ</h2><p>ใช้กับ TOPSIS</p></div>
+        <div class="slider"><label for="w-time">เวลา</label><input type="range" id="w-time" min="0" max="100" step="5"><span class="pct" id="w-time-v">–</span></div>
+        <div class="slider"><label for="w-fair">กระจายรายได้</label><input type="range" id="w-fair" min="0" max="100" step="5"><span class="pct" id="w-fair-v">–</span></div>
+        <div class="slider"><label for="w-cost">ต้นทุน</label><input type="range" id="w-cost" min="0" max="100" step="5"><span class="pct" id="w-cost-v">–</span></div>
+        <div class="slider"><label for="w-risk">ความเสี่ยง</label><input type="range" id="w-risk" min="0" max="100" step="5"><span class="pct" id="w-risk-v">–</span></div>
+        <div id="b-fvals"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
+  <div class="grid cards" id="a-tiles"></div>
+  <div class="cols">
+    <div class="col-main">
+      <div class="panel">
+        <div class="phead"><h2>คู่ซื้อขายที่ถูกตัดออกก่อนเข้าสมการ</h2><p id="a-rejsum">–</p></div>
+        <div class="scroll"><table id="a-rejects"></table></div>
+        <div class="note note-mut">เซต A ที่เข้าสมการคือคู่ที่ผ่านทุกกฎ ส่วนคู่ที่ถูกตัดจะเก็บรหัสกฎและเหตุผลไว้ เพื่อตอบเกษตรกรได้ว่าทำไมจึงยังขายไม่ได้</div>
+      </div>
+      <div class="panel">
+        <div class="phead"><h2>สถิติการคำนวณรอบล่าสุด</h2></div>
+        <div id="a-solve"></div>
+      </div>
+    </div>
+    <div class="col-side">
+      <div class="panel">
+        <div class="phead"><h2>พารามิเตอร์ของแบบจำลอง</h2><p>เปลี่ยนแล้วคำนวณใหม่ทันที</p></div>
+        <div class="two">
+          <div class="field"><label for="p-grid">ช่วงตาราง ε</label><input type="number" id="p-grid" min="2" max="7" step="1"><span class="hint">AUGMECON2</span></div>
+          <div class="field"><label for="p-scen">จำนวนฉากทัศน์</label><input type="number" id="p-scen" min="10" max="120" step="10"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="p-alpha">α ความเชื่อมั่น</label><input type="number" id="p-alpha" min="0.01" max="0.5" step="0.01"></div>
+          <div class="field"><label for="p-beta">β ระดับ CVaR</label><input type="number" id="p-beta" min="0.5" max="0.99" step="0.05"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="p-cap">ความจุรถ (ตัน)</label><input type="number" id="p-cap" min="1" max="15" step="0.5"></div>
+          <div class="field"><label for="p-cv">ความผันผวนผลผลิต</label><input type="number" id="p-cv" min="0.02" max="0.4" step="0.01"></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="p-tb">ค่าขนส่งคงที่ (บาท/เที่ยว)</label><input type="number" id="p-tb" min="0" max="8000" step="100"></div>
+          <div class="field"><label for="p-tk">บวกตามระยะ (บาท/กม.)</label><input type="number" id="p-tk" min="0" max="80" step="2"></div>
+        </div>
+        <div class="check"><input type="checkbox" id="p-price"><label for="p-price">รวมราคาผลผลิตใน f3<br><span class="sub">ปิดไว้เพื่อให้ trade-off ค่าขนส่งเด่นขึ้น</span></label></div>
+        <div class="note note-mut" id="a-store">–</div>
+        <button class="btn" id="p-reset">ล้างข้อมูลและคืนค่าตั้งต้น</button>
+      </div>
+      <div class="panel">
+        <div class="phead"><h2>นำเข้าและส่งออกข้อมูล</h2><p>ใช้ข้อมูลจริงแทนข้อมูลตัวอย่าง</p></div>
+        <p class="sub">นำเข้ารายชื่อแปลงจากไฟล์ CSV ที่ส่งออกจาก Excel หรือ Google Sheets ได้ ดาวน์โหลดแม่แบบเพื่อดูคอลัมน์ที่ต้องมี การนำเข้า CSV จะแทนรายชื่อแปลงเดิมทั้งหมด</p>
+        <div class="btnrow">
+          <button class="btn btn-sm" id="io-template" type="button">ดาวน์โหลดแม่แบบ CSV</button>
+          <label class="btn btn-sm btn-pri filebtn">เลือกไฟล์ CSV หรือ JSON<input type="file" id="io-file" accept=".csv,.json,text/csv,application/json"></label>
+        </div>
+        <div class="field"><label for="io-paste">หรือวางข้อมูล CSV / JSON ที่นี่</label><textarea id="io-paste" rows="3" placeholder="ชื่อกลุ่มหรือเจ้าของแปลง,อำเภอ,จังหวัด,..."></textarea></div>
+        <div class="btnrow">
+          <button class="btn btn-sm" id="io-paste-go" type="button">นำเข้าข้อความที่วาง</button>
+        </div>
+        <div class="btnrow">
+          <button class="btn btn-sm" id="io-backup" type="button">สำรองข้อมูลทั้งหมด (JSON)</button>
+          <button class="btn btn-sm" id="io-plan" type="button">ส่งออกแผนจับคู่ (CSV)</button>
+        </div>
+        <div class="note" id="io-msg" hidden></div>
+      </div>
+      <div class="panel">
+        <div class="phead"><h2>คุณภาพข้อมูลนำเข้า</h2><p>ตรวจด้วย SHACL</p></div>
+        <div id="a-shacl"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-db" role="tabpanel" aria-labelledby="tab-db" hidden>
+  <p class="lede">ทุกพารามิเตอร์ในสมการมีที่มาจาก property หนึ่งในออนโทโลยี ตารางนี้คือสัญญาระหว่างฐานข้อมูลกับแบบจำลอง และ triple ด้านล่างสร้างขึ้นจากข้อมูลที่กำลังแสดงอยู่จริง</p>
+  <div class="cols">
+    <div class="col-side" style="flex:1 1 220px">
+      <div class="panel">
+        <div class="phead"><h2>โครงสร้างคลาส</h2></div>
+        <div class="tree">
+          <div class="c1">AgriculturalProduct</div><div class="c2">PerishableProduct</div><div class="c2">DurableProduct</div>
+          <div class="c1" style="margin-top:8px">Actor</div><div class="c2">Farm</div><div class="c2">PackingHouse</div><div class="c2">Processor</div>
+          <div class="c1" style="margin-top:8px">Transaction</div><div class="c2">SupplyOffer</div><div class="c2">DemandRequest</div><div class="c2">MatchingPlan</div>
+          <div class="c1" style="margin-top:8px">Logistics</div><div class="c2">Route</div><div class="c2">Vehicle</div>
+          <div class="c1" style="margin-top:8px">Quality</div><div class="c2">QualityGrade</div><div class="c2">Certification</div>
+        </div>
+        <p class="sub">อ้างอิงคำศัพท์จาก AGROVOC ของ FAO แล้วขยายเป็นคลาสเฉพาะพื้นที่</p>
+      </div>
+    </div>
+    <div class="col-main">
+      <div class="panel">
+        <div class="phead"><h2>การแมป property เข้าสมการ</h2></div>
+        <div class="scroll"><table id="d-map"></table></div>
+      </div>
+    </div>
+    <div class="col-side">
+      <div class="panel">
+        <div class="phead"><h2>ผลที่ reasoner อนุมาน</h2><p id="d-triplesum">–</p></div>
+        <pre id="d-triples"></pre>
+      </div>
+      <div class="panel">
+        <div class="phead"><h2>SPARQL ดึงค่าเข้าแบบจำลอง</h2></div>
+        <pre>PREFIX agri: &lt;http://lnagri.org/onto#&gt;
+SELECT ?farm ?area ?flowering ?price
+WHERE {
+  ?offer a agri:SupplyOffer ;
+    agri:offeredBy   ?farm ;
+    agri:hasProduct  agri:Maliong ;
+    agri:hasAskPrice ?price .
+  ?farm agri:hasPlantedArea ?area ;
+    agri:hasFloweringDate   ?flowering ;
+    agri:hasGapCertificate  true .
+}</pre>
+      </div>
+    </div>
+  </div>
+  <p class="foot">ข้อมูลเกษตรกร ระยะทาง และราคาในหน้านี้เป็นตัวอย่างเพื่อสาธิตการทำงานของสมการ ส่วนโครงสร้างความต้องการของจิราพร กล้วยตาก และพิมพ์พร บานาน่า อินเตอร์ฟู้ด อายุเก็บเกี่ยว 110 วัน สัดส่วนเกรด 30 ต่อ 70 และช่วงราคา 5–8 บาท/กก. มาจากบันทึกสัมภาษณ์ภาคสนาม · การคำนวณในหน้านี้ใช้วิธีถ่วงน้ำหนักแบบสุ่มกริดเพื่อประมาณ Pareto front ให้ได้ผลทันที ส่วนแบบจำลองเต็มรูปใช้ AUGMECON2 กับ MILP · สิ่งที่แก้ไขจะถูกบันทึกไว้ในเบราว์เซอร์เครื่องนี้เท่านั้น ไม่ส่งออกไปที่ใด ใช้ปุ่มสำรองข้อมูลในหน้าแอดมินเพื่อย้ายข้อมูลไปเครื่องอื่น</p>
+</section>
+
+</main>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

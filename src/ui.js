@@ -1,0 +1,922 @@
+/**
+ * การวาดหน้าจอและการผูก event ทั้งหมด
+ * ไฟล์นี้เป็นที่เดียวที่แตะ DOM ตรรกะของแบบจำลองอยู่ใน engine.js
+ */
+
+import {
+  PRODUCTS, PROV, RULES, DEFAULTS, DEFAULT_WEIGHTS, ONTOLOGY_MAP, makeFarms, makeBuyers,
+  todayISO, addDays, latLonToXY
+} from './data.js';
+import { farmCsvTemplate, farmsFromCsv, backupJson, restoreJson, planCsv } from './io.js';
+import { STATUS, shipmentOf, dispatchTrip, arriveTrip, setProblem, shipmentSummary } from './shipment.js';
+import { fmt, esc, thDateFull, pairKey } from './format.js';
+import { save, clearStore } from './store.js';
+import { currentPlan, currentPlanIndex, selectedFarm, selectedBuyer } from './state.js';
+import {
+  solve, topsis, prodOf, harvestDate, supplyTons, tripCost, seedPassProbability, windowStart
+} from './engine.js';
+
+const $ = id => document.getElementById(id);
+const VIEWS = ['farmer', 'buyer', 'admin', 'db'];
+const PARAM_FIELDS = [
+  ['p-grid', 'grid', true], ['p-scen', 'scen', true],
+  ['p-alpha', 'alpha', false], ['p-beta', 'beta', false],
+  ['p-cap', 'cap', false], ['p-cv', 'cv', false],
+  ['p-tb', 'tripBase', true], ['p-tk', 'tripKm', true]
+];
+
+let S = null;
+
+/* ---------- ดาวน์โหลดไฟล์ ---------- */
+
+/**
+ * เสนอไฟล์ให้ผู้ใช้ดาวน์โหลด
+ * บนหน้าออนไลน์ใช้ความสามารถ downloads ของแพลตฟอร์ม ถ้าไม่มีให้ใช้ลิงก์ดาวน์โหลดของเบราว์เซอร์
+ * คืนข้อความสถานะภาษาไทย
+ */
+async function offerDownload(filename, data) {
+  const host = globalThis.claude;
+  if (host?.use) {
+    try {
+      const dl = await host.use('downloads');
+      if (dl) {
+        await dl.save({ filename, data });
+        return `บันทึกไฟล์ ${filename} แล้ว`;
+      }
+    } catch (e) {
+      if (e?.code === 'declined') return 'ยกเลิกการบันทึกไฟล์';
+      if (e?.code === 'rate_limited') return 'มีหน้าต่างบันทึกไฟล์เปิดอยู่ ลองอีกครั้งในอีกสักครู่';
+    }
+  }
+  // หน้าที่ฝังอยู่ในกรอบ (เช่น ลิงก์ออนไลน์) ดาวน์โหลดด้วยลิงก์ไม่ได้ จึงวางข้อมูลไว้ให้คัดลอกแทน
+  if (globalThis.self !== globalThis.top) {
+    $('io-paste').value = data;
+    return 'ดาวน์โหลดไม่ได้ในหน้านี้ ข้อมูลอยู่ในช่องด้านบนแล้ว คัดลอกไปวางใน Excel หรือไฟล์ข้อความได้';
+  }
+  try {
+    const url = URL.createObjectURL(new Blob([data], { type: 'text/plain;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    return `ดาวน์โหลด ${filename} แล้ว`;
+  } catch {
+    return 'ดาวน์โหลดไม่ได้ในหน้านี้';
+  }
+}
+
+const isoDate = iso => thDateFull(new Date(`${iso}T00:00:00Z`));
+
+/* ---------- ตัวช่วยสร้าง HTML ---------- */
+
+const tile = (k, v, u, s) =>
+  `<div class="tile"><span class="k">${esc(k)}</span>` +
+  `<span class="v">${v} <span class="u">${esc(u)}</span></span><span class="s">${esc(s)}</span></div>`;
+
+const kv = (k, v) => `<div class="kv"><span class="lbl">${esc(k)}</span><b>${v}</b></div>`;
+
+const options = (list, selected) => list
+  .map(([value, label]) =>
+    `<option value="${esc(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`)
+  .join('');
+
+/* ---------- วงจรหลัก ---------- */
+
+function recompute() {
+  S.result = solve(S);
+  S.planSel = null;
+  save(S);
+  renderAll();
+}
+
+function renderAll() {
+  renderHeader();
+  renderFarmer();
+  renderBuyer();
+  renderAdmin();
+  renderDatabase();
+}
+
+/* ---------- แถบสรุปด้านบน ---------- */
+
+function renderHeader() {
+  const p = currentPlan(S);
+  const demand = S.buyers.reduce((a, b) => a + b.demand, 0);
+  $('hd-match').textContent = p ? `${fmt(p.matched)} / ${fmt(demand)} ตัน` : '–';
+  $('hd-f1').textContent = p ? `${fmt(p.f1, 1)} ชม.` : '–';
+  $('hd-f2').textContent = p ? `${fmt(p.f2)}%` : '–';
+  $('hd-f3').textContent = p ? `${fmt(p.f3 / 1000)}k บาท` : '–';
+  $('hd-f4').textContent = p ? `${fmt(p.f4, 1)} ตัน` : '–';
+}
+
+/* ---------- หน้าเกษตรกร ---------- */
+
+function renderFarmer() {
+  const f = selectedFarm(S);
+
+  $('f-pick').innerHTML = options(S.farms.map(x => [x.id, `${x.name} · ${x.district}`]), f.id);
+  $('f-prov').innerHTML = options(Object.keys(PROV).map(p => [p, p]), f.province);
+  $('f-prod').innerHTML = options(Object.keys(PRODUCTS).map(k => [k, PRODUCTS[k].name]), f.product);
+  $('f-name').value = f.name;
+  $('f-dist').value = f.district;
+  $('f-area').value = f.area;
+  $('f-price').value = f.ask;
+  $('f-flower').value = f.flower;
+  $('f-size').value = f.size;
+  $('f-seed').value = f.seed;
+  $('f-gap').checked = Boolean(f.gap);
+  if (document.activeElement !== $('f-geo')) {
+    $('f-geo').value = Number.isFinite(f.lat) && Number.isFinite(f.lon) ? `${f.lat}, ${f.lon}` : '';
+  }
+  $('f-geohint').textContent = Number.isFinite(f.lat)
+    ? 'ใช้พิกัดจริงของแปลงในการคำนวณระยะทาง'
+    : 'ยังไม่มีพิกัด ระบบใช้จุดกลางจังหวัดแทน ระยะทางจึงคลาดเคลื่อนได้';
+
+  $('f-harvest').textContent =
+    `ครบอายุ ${prodOf(f).ageDays} วัน วันที่ ${thDateFull(harvestDate(f))}`;
+  $('f-seedhint').textContent =
+    `โอกาสผ่านการสุ่มตรวจ 10 เครือ ${fmt(seedPassProbability(f) * 100, 1)}% · ` +
+    `เกณฑ์ขั้นต่ำ ${fmt((1 - S.p.alpha) * 100)}%`;
+  $('f-supply').innerHTML =
+    `<b>${esc(prodOf(f).name)}</b> · ประมาณการผลผลิต <b>${fmt(supplyTons(f), 1)} ตัน</b> ` +
+    `จากเนื้อที่ ${fmt(f.area)} ไร่ คูณผลผลิตต่อไร่พยากรณ์ ${fmt(prodOf(f).yieldRai, 2)} ตัน/ไร่`;
+
+  const plan = currentPlan(S);
+  const mine = plan ? plan.alloc.filter(a => a.f.id === f.id) : [];
+  const total = mine.reduce((a, b) => a + b.q, 0);
+
+  $('f-offersum').textContent = mine.length
+    ? `รวม ${fmt(total, 1)} ตัน เป็นเงิน ${fmt(total * f.ask * 1000)} บาท`
+    : 'ยังไม่มีผู้รับซื้อในรอบนี้';
+
+  $('f-offers').innerHTML = mine.length
+    ? '<thead><tr><th>ผู้รับซื้อ</th><th class="r">ตัน</th><th class="r">กม.</th>' +
+      '<th class="r">เที่ยว</th><th class="r">เป็นเงิน</th><th>การตอบรับ</th></tr></thead><tbody>' +
+      mine.map(a => {
+        const k = pairKey(f.id, a.b.id);
+        const sh = shipmentOf(S, a);
+        const started = sh.done > 0 || sh.status === 'transit' || sh.status === 'delivered';
+        const actions = started
+          ? `<span class="pill p-${STATUS[sh.status].tone}">${esc(STATUS[sh.status].label)} ${sh.done}/${sh.trips} เที่ยว</span>`
+          : S.accepted[k]
+          ? `<span class="pill p-ok">ยืนยันแล้ว · ล็อกในแผน</span> <button class="btn btn-sm" data-un="${esc(k)}">ยกเลิก</button>`
+          : `<button class="btn btn-sm btn-pri" data-acc="${esc(k)}" data-q="${a.q}">ยอมรับ</button> ` +
+            `<button class="btn btn-sm btn-warn" data-rej="${esc(k)}">ปฏิเสธ</button>`;
+        return `<tr><td>${esc(a.b.name)}<div class="sub">${esc(a.b.place)}</div></td>` +
+          `<td class="r num">${fmt(a.q, 1)}</td><td class="r num">${fmt(a.km)}</td>` +
+          `<td class="r num">${a.trips}</td><td class="r num">${fmt(a.q * f.ask * 1000)}</td>` +
+          `<td><div class="acts">${actions}</div></td></tr>`;
+      }).join('') + '</tbody>'
+    : '<tbody><tr><td class="sub">ยังไม่ถูกจับคู่ในรอบนี้ ดูเหตุผลในตารางด้านล่าง ' +
+      'หรือลองปรับราคาและสถานะ GAP</td></tr></tbody>';
+
+  const rejects = S.result ? S.result.rejected.filter(r => r.f.id === f.id) : [];
+  $('f-rejects').innerHTML = rejects.length
+    ? '<thead><tr><th>ผู้รับซื้อ</th><th>กฎ</th><th>เหตุผล</th>' +
+      '<th class="r">ต้นทุน / เพดาน</th><th></th></tr></thead><tbody>' +
+      rejects.map(r => {
+        const k = pairKey(f.id, r.b.id);
+        const undo = r.rule === 'R0'
+          ? `<button class="btn btn-sm" data-un="${esc(k)}">เปิดรับอีกครั้ง</button>` : '';
+        return `<tr><td>${esc(r.b.name)}</td>` +
+          `<td><span class="pill p-crit code">${r.rule}</span></td>` +
+          `<td>${esc(RULES[r.rule])}</td>` +
+          `<td class="r num">${fmt(r.landed, 2)} / ${fmt(r.b.maxPrice, 2)}</td>` +
+          `<td>${undo}</td></tr>`;
+      }).join('') + '</tbody>'
+    : '<tbody><tr><td class="sub">ผ่านเกณฑ์ของผู้รับซื้อทุกรายในระบบ</td></tr></tbody>';
+}
+
+/* ---------- หน้าผู้ประกอบการ ---------- */
+
+function renderBuyer() {
+  const b = selectedBuyer(S);
+
+  $('b-pick').innerHTML = options(S.buyers.map(x => [x.id, x.name]), b.id);
+  $('b-bname').value = b.name;
+  $('b-demand').value = b.demand;
+  $('b-max').value = b.maxPrice;
+  $('b-due').value = b.due;
+  $('b-from').value = windowStart(b).toISOString().slice(0, 10);
+  $('b-gap').checked = Boolean(b.needGap);
+  $('b-large').checked = Boolean(b.needLarge);
+  $('b-seed').checked = Boolean(b.needSeedless);
+  $('b-name').textContent = b.name;
+  $('b-meta').textContent =
+    `${b.place} · ต้องการ ${fmt(b.demand)} ตัน รับของ ` +
+    `${thDateFull(windowStart(b))} ถึง ${isoDate(b.due)} · ${b.use}`;
+
+  const plan = currentPlan(S);
+  if (!plan) return;
+
+  const rows = plan.alloc.filter(a => a.b.id === b.id);
+  const got = rows.reduce((a, r) => a + r.q, 0);
+  const trips = rows.reduce((a, r) => a + r.trips, 0);
+  const km = rows.reduce((a, r) => a + r.km * r.trips, 0);
+  const freight = rows.reduce((a, r) => a + tripCost(S.p, r.km) * r.trips, 0);
+  const goods = rows.reduce((a, r) => a + r.f.ask * 1000 * r.q, 0);
+  const landedAvg = got > 0 ? (goods + freight) / (got * 1000) : 0;
+  const confirmed = rows.reduce((a, r) => a + (S.accepted[pairKey(r.f.id, b.id)] ? r.q : 0), 0);
+
+  $('b-tiles').innerHTML =
+    tile('ความต้องการรอบนี้', fmt(b.demand), 'ตัน', b.use.split(' ')[0]) +
+    tile('จับคู่ได้', fmt(got, 1), 'ตัน',
+      got >= b.demand - 0.05 ? 'ครบตามต้องการ' : `ขาดอีก ${fmt(b.demand - got, 1)} ตัน`) +
+    tile('ผู้ขายยืนยันแล้ว', fmt(confirmed, 1), 'ตัน', `${rows.length} รายในแผน`) +
+    tile('ต้นทุนเฉลี่ยถึงโรงงาน', fmt(landedAvg, 2), 'บาท/กก.', `เพดานรับซื้อ ${fmt(b.maxPrice, 2)}`) +
+    tile('ค่าขนส่งรวม', fmt(freight), 'บาท', `${trips} เที่ยว · ${fmt(km)} กม.`);
+
+  $('b-plantag').textContent =
+    `แผนที่ ${currentPlanIndex(S) + 1} จาก ${S.result.front.length} แผนบน Pareto front`;
+
+  $('b-plan').innerHTML = rows.length
+    ? '<thead><tr><th>ผู้ขาย</th><th class="r">ตัน</th><th class="r">ราคา ณ สวน</th>' +
+      '<th class="r">กม.</th><th class="r">เที่ยว</th><th class="r">ถึงโรงงาน</th>' +
+      '<th>สถานะ</th></tr></thead><tbody>' +
+      rows.map(r => {
+        const acc = S.accepted[pairKey(r.f.id, b.id)];
+        return `<tr><td>${esc(r.f.name)}<div class="sub">` +
+          `${esc(`${r.f.district} ${r.f.province}`)}${r.f.gap ? ' · GAP' : ''}</div></td>` +
+          `<td class="r num">${fmt(r.q, 1)}</td><td class="r num">${fmt(r.f.ask, 2)}</td>` +
+          `<td class="r num">${fmt(r.km)}</td><td class="r num">${r.trips}</td>` +
+          `<td class="r num">${fmt(r.landed, 2)}</td>` +
+          `<td><span class="pill ${acc ? 'p-ok' : 'p-warn'}">${acc ? 'ยืนยันแล้ว' : 'รอยืนยัน'}</span></td></tr>`;
+      }).join('') +
+      `<tr class="tot"><td>รวม</td><td class="r num">${fmt(got, 1)}</td><td></td>` +
+      `<td class="r num">${fmt(km)}</td><td class="r num">${trips}</td>` +
+      `<td class="r num">${fmt(landedAvg, 2)}</td><td></td></tr></tbody>`
+    : '<tbody><tr><td class="sub">ไม่มีผู้ขายที่ผ่านเกณฑ์ของโรงงานนี้ในรอบนี้</td></tr></tbody>';
+
+  const shortQ = b.demand - got;
+  const rejects = S.result.rejected.filter(r => r.b.id === b.id);
+  const byRule = new Map();
+  for (const r of rejects) {
+    const e = byRule.get(r.rule) ?? { n: 0, t: 0 };
+    e.n += 1; e.t += supplyTons(r.f);
+    byRule.set(r.rule, e);
+  }
+  const reasons = [...byRule.entries()]
+    .sort((a, c) => c[1].t - a[1].t)
+    .map(([k, v]) => `${k} ${RULES[k]} (${v.n} ราย ${fmt(v.t)} ตัน)`)
+    .join(' · ');
+
+  $('b-short').innerHTML = shortQ > 0.05
+    ? `<div class="note note-warn"><b>ยังขาดอีก ${fmt(shortQ, 1)} ตัน</b><br>` +
+      `ผู้ขายที่เหลือถูกตัดออกด้วยกฎ ${esc(reasons)}</div>`
+    : `<div class="note note-ok"><b>จับคู่ได้ครบตามความต้องการ</b> ` +
+      `ผู้ขายที่ถูกตัดออกด้วยกฎต่าง ๆ มี ${rejects.length} ราย</div>`;
+
+  const totalW = (S.w.time + S.w.fair + S.w.cost + S.w.risk) || 1;
+  for (const [field, id] of [['time', 'w-time'], ['fair', 'w-fair'], ['cost', 'w-cost'], ['risk', 'w-risk']]) {
+    $(id).value = S.w[field];
+    $(`${id}-v`).textContent = `${Math.round((S.w[field] / totalW) * 100)}%`;
+  }
+
+  $('b-fvals').innerHTML =
+    kv('f1 เวลาขนส่งรวม', `${fmt(plan.f1, 1)} ชม.`) +
+    kv('f2 แปลงที่ผ่านเกณฑ์แต่ไม่ได้ขาย', `${fmt(plan.f2)}%`) +
+    kv('ระยะทางรวม', `${fmt(plan.km)} กม.`) +
+    kv('f3 ต้นทุนรวม', `${fmt(plan.f3)} บาท`) +
+    kv('f4 CVaR ขาดส่ง', `${fmt(plan.f4, 1)} ตัน`) +
+    kv('คะแนน TOPSIS', `${fmt(S.result.scores[currentPlanIndex(S)] * 100, 1)}%`);
+
+  drawParetoChart();
+  renderShipping();
+}
+
+/* ---------- ติดตามการขนส่ง ---------- */
+
+const PROBLEMS = ['รถเสียระหว่างทาง', 'ผลผลิตไม่ผ่านตรวจคุณภาพ', 'ผลผลิตไม่พอตามที่ตกลง', 'ล่าช้าจากสภาพอากาศ'];
+const ROUTE_STYLE = {
+  planned:   { c: 'var(--ink-3)', w: 1.6, dash: '2 4' },
+  ready:     { c: 'var(--ink-2)', w: 2, dash: '7 5' },
+  transit:   { c: 'var(--warn)', w: 3, dash: '' },
+  delivered: { c: 'var(--accent)', w: 3, dash: '' },
+  problem:   { c: 'var(--crit)', w: 3, dash: '' }
+};
+const thTime = ms => new Date(ms).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const shortName = n => (n.length > 16 ? `${n.slice(0, 15)}…` : n);
+
+function buyerRows() {
+  const plan = currentPlan(S);
+  const b = selectedBuyer(S);
+  return plan ? plan.alloc.filter(a => a.b.id === b.id) : [];
+}
+
+function renderShipping() {
+  const b = selectedBuyer(S);
+  const rows = buyerRows();
+  const now = Date.now();
+  const ships = rows.map(r => ({ r, s: shipmentOf(S, r, now) }));
+  const sum = shipmentSummary(S, rows, now);
+
+  $('b-shipsum').textContent = rows.length
+    ? `ส่งถึงแล้ว ${fmt(sum.delivered, 1)} ตัน · ${sum.tripsDone}/${sum.trips} เที่ยว` +
+      (sum.transit ? ` · กำลังวิ่ง ${sum.transit} คัน` : '') +
+      (sum.problem ? ` · มีปัญหา ${sum.problem} ราย` : '')
+    : 'ยังไม่มีผู้ขายในแผน';
+
+  drawShipMap(b, ships);
+
+  $('b-ship').innerHTML = rows.length
+    ? '<thead><tr><th>ผู้ขาย</th><th>สถานะ</th><th class="r">เที่ยว</th><th>ถึงโดยประมาณ</th><th>การดำเนินการ</th></tr></thead><tbody>' +
+      ships.map(({ r, s }) => {
+        const st = STATUS[s.status];
+        const last = s.log.length ? s.log[s.log.length - 1] : null;
+        const acts = [];
+        if (s.status === 'ready') acts.push(`<button class="btn btn-sm btn-pri" data-go="${esc(s.key)}">ออกรถเที่ยวที่ ${s.done + 1}</button>`);
+        if (s.status === 'transit') acts.push(`<button class="btn btn-sm btn-pri" data-arrive="${esc(s.key)}">ถึงแล้ว รับของ</button>`);
+        if (s.status === 'problem') acts.push(`<button class="btn btn-sm" data-fix="${esc(s.key)}">แก้ปัญหาแล้ว</button>`);
+        else if (s.status !== 'delivered' && s.status !== 'planned') {
+          acts.push(`<select class="btn btn-sm" data-prob="${esc(s.key)}" aria-label="แจ้งปัญหา"><option value="">แจ้งปัญหา…</option>` +
+            PROBLEMS.map(p => `<option>${esc(p)}</option>`).join('') + '</select>');
+        }
+        const eta = s.status === 'transit'
+          ? `${thTime(s.eta)}${s.overdue ? ' <span class="pill p-warn">เลยเวลา</span>' : ''}` +
+            `<div class="bar" title="${fmt(s.progress * 100)}%"><i style="width:${(s.progress * 100).toFixed(0)}%"></i></div>`
+          : s.status === 'planned' || s.status === 'ready'
+            ? `<span class="sub">เก็บเกี่ยว ${thDateFull(harvestDate(r.f))}</span>` : '–';
+        return `<tr data-ship="${esc(s.key)}"${S.shipSel === s.key ? ' class="sel"' : ''}>` +
+          `<td>${esc(r.f.name)}<div class="sub">${esc(r.f.province)} · ${fmt(r.km)} กม. · ${fmt(r.q, 1)} ตัน</div></td>` +
+          `<td><span class="pill p-${st.tone}">${esc(st.label)}</span>` +
+          (last ? `<div class="sub">${esc(last.text)} · ${thTime(last.at)}</div>` : '') + '</td>' +
+          `<td class="r num">${s.done}/${s.trips}</td><td>${eta}</td>` +
+          `<td><div class="acts">${acts.join(' ') || '<span class="sub">–</span>'}</div></td></tr>`;
+      }).join('') + '</tbody>'
+    : '<tbody><tr><td class="sub">ยังไม่มีเที่ยวขนส่งในแผนนี้</td></tr></tbody>';
+}
+
+function drawShipMap(b, ships) {
+  const svg = $('b-map');
+  const pts = [{ x: b.x, y: b.y }, ...ships.map(({ r }) => r.f)];
+  let x0 = Math.min(...pts.map(p => p.x)) - 30, x1 = Math.max(...pts.map(p => p.x)) + 60;
+  let y0 = Math.min(...pts.map(p => p.y)) - 25, y1 = Math.max(...pts.map(p => p.y)) + 25;
+  // ขยายกรอบให้สัดส่วนอยู่ระหว่าง 16:9 ถึง 4:3 โดยคงมาตราส่วนกิโลเมตรเท่ากันทั้งสองแกน
+  const grow = (lo, hi, span) => { const m = (lo + hi) / 2; return [m - span / 2, m + span / 2]; };
+  if (x1 - x0 < 140) [x0, x1] = grow(x0, x1, 140);
+  if ((y1 - y0) < (x1 - x0) * 0.56) [y0, y1] = grow(y0, y1, (x1 - x0) * 0.56);
+  if ((x1 - x0) < (y1 - y0) * 1.33) [x0, x1] = grow(x0, x1, (y1 - y0) * 1.33);
+  const W = 640, k = W / (x1 - x0), H = Math.round((y1 - y0) * k);
+  const X = x => ((x - x0) * k).toFixed(1);
+  const Y = y => ((y1 - y) * k).toFixed(1);
+
+  const prov = Object.entries(PROV)
+    .filter(([, [x, y]]) => x > x0 && x < x1 && y > y0 && y < y1)
+    .map(([name, [x, y]]) =>
+      `<circle cx="${X(x)}" cy="${Y(y)}" r="${(22 * k).toFixed(1)}" fill="var(--surface-2)" opacity=".7"/>` +
+      `<text x="${X(x)}" y="${(Number(Y(y)) + 22 * k - 6).toFixed(1)}" font-size="11" text-anchor="middle" fill="var(--ink-3)">${esc(name)}</text>`)
+    .join('');
+
+  const routes = ships.map(({ r, s }) => {
+    const st = ROUTE_STYLE[s.status];
+    const sel = S.shipSel === s.key;
+    return `<line x1="${X(r.f.x)}" y1="${Y(r.f.y)}" x2="${X(b.x)}" y2="${Y(b.y)}" stroke="${st.c}" ` +
+      `stroke-width="${sel ? st.w + 2 : st.w}" stroke-linecap="round"${st.dash ? ` stroke-dasharray="${st.dash}"` : ''}/>`;
+  }).join('');
+
+  const farms = ships.map(({ r, s }) => {
+    const st = ROUTE_STYLE[s.status];
+    const left = r.f.x > b.x;
+    return `<g data-ship="${esc(s.key)}" style="cursor:pointer"><title>${esc(r.f.name)} · ${esc(STATUS[s.status].label)}</title>` +
+      `<circle cx="${X(r.f.x)}" cy="${Y(r.f.y)}" r="12" fill="transparent"/>` +
+      `<circle cx="${X(r.f.x)}" cy="${Y(r.f.y)}" r="6" fill="var(--surface)" stroke="${st.c}" stroke-width="2.5"/>` +
+      `<text x="${Number(X(r.f.x)) + (left ? 10 : -10)}" y="${Number(Y(r.f.y)) + 4}" font-size="12" ` +
+      `text-anchor="${left ? 'start' : 'end'}" fill="var(--ink)" paint-order="stroke" stroke="var(--sunk)" stroke-width="3">` +
+      `${esc(shortName(r.f.name))}</text></g>`;
+  }).join('');
+
+  const trucks = ships.filter(({ s }) => s.status === 'transit').map(({ r, s }) => {
+    const tx = r.f.x + (b.x - r.f.x) * s.progress, ty = r.f.y + (b.y - r.f.y) * s.progress;
+    return `<g class="truck" transform="translate(${X(tx)} ${Y(ty)})"><title>${esc(r.f.name)} · ${fmt(s.progress * 100)}% ของเส้นทาง</title>` +
+      `<rect x="-11" y="-8" width="22" height="16" rx="4" fill="var(--warn)"/>` +
+      `<rect x="-7" y="-4" width="9" height="7" rx="1" fill="var(--surface)"/>` +
+      `<circle cx="-5" cy="9" r="2.6" fill="var(--ink)"/><circle cx="6" cy="9" r="2.6" fill="var(--ink)"/></g>`;
+  }).join('');
+
+  const bx = Number(X(b.x)), by = Number(Y(b.y));
+  const buyer = `<g><title>${esc(b.name)}</title>` +
+    `<rect x="${bx - 9}" y="${by - 9}" width="18" height="18" rx="3" fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>` +
+    `<text x="${bx}" y="${by + 26}" font-size="13" font-weight="600" text-anchor="middle" fill="var(--accent-ink)" paint-order="stroke" stroke="var(--sunk)" stroke-width="4">${esc(shortName(b.name))}</text></g>`;
+
+  const bar = 50 * k;
+  const scale = `<g transform="translate(14 ${H - 16})"><line x1="0" y1="0" x2="${bar.toFixed(1)}" y2="0" stroke="var(--ink-2)" stroke-width="2"/>` +
+    `<line x1="0" y1="-4" x2="0" y2="4" stroke="var(--ink-2)"/><line x1="${bar.toFixed(1)}" y1="-4" x2="${bar.toFixed(1)}" y2="4" stroke="var(--ink-2)"/>` +
+    `<text x="${(bar / 2).toFixed(1)}" y="-6" font-size="11" text-anchor="middle" fill="var(--ink-2)">50 กม.</text></g>` +
+    `<text x="${W - 14}" y="22" font-size="12" text-anchor="end" fill="var(--ink-3)">↑ เหนือ</text>`;
+
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = prov + routes + farms + buyer + trucks + scale;
+}
+
+function drawParetoChart() {
+  const svg = $('b-chart');
+  if (!S.result?.front.length) return;
+
+  const F = S.result.front;
+  const cur = currentPlanIndex(S);
+  const L = 56, R = 18, T = 14, B = 40, W = 480, H = 268;
+
+  const xs = F.map(p => p.f1);
+  const ys = F.map(p => p.f3);
+  const rs = F.map(p => p.f4);
+  const x0 = Math.min(...xs);
+  const x1 = Math.max(...xs) > x0 ? Math.max(...xs) : x0 + 1;
+  const y0 = Math.min(...ys);
+  const y1 = Math.max(...ys) > y0 ? Math.max(...ys) : y0 + 1;
+  const r0 = Math.min(...rs), r1 = Math.max(...rs);
+
+  const X = v => L + ((v - x0) / (x1 - x0)) * (W - L - R);
+  const Y = v => H - B - ((v - y0) / (y1 - y0)) * (H - T - B);
+
+  const axis = `
+    <line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="var(--line-2)" stroke-width="1"/>
+    <line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="var(--line-2)" stroke-width="1"/>
+    <text x="${L}" y="${H - 20}" font-size="11" fill="var(--ink-3)" font-family="var(--mono)">${fmt(x0, 1)}</text>
+    <text x="${W - R}" y="${H - 20}" font-size="11" text-anchor="end" fill="var(--ink-3)" font-family="var(--mono)">${fmt(x1, 1)}</text>
+    <text x="${W / 2}" y="${H - 6}" font-size="11" text-anchor="middle" fill="var(--ink-3)">เวลาขนส่งรวม (ชม.)</text>
+    <text x="${L - 6}" y="${T + 10}" font-size="11" text-anchor="end" fill="var(--ink-3)" font-family="var(--mono)">${fmt(y1 / 1000)}k</text>
+    <text x="${L - 6}" y="${H - B}" font-size="11" text-anchor="end" fill="var(--ink-3)" font-family="var(--mono)">${fmt(y0 / 1000)}k</text>
+    <text x="8" y="${T + 10}" font-size="11" fill="var(--ink-3)">ต้นทุน</text>`;
+
+  const dots = F.map((p, i) => {
+    const radius = r1 - r0 < 1e-6 ? 6 : 4 + ((p.f4 - r0) / (r1 - r0)) * 6;
+    const on = i === cur;
+    return `<circle data-i="${i}" cx="${X(p.f1).toFixed(1)}" cy="${Y(p.f3).toFixed(1)}" ` +
+      `r="${radius.toFixed(1)}" fill="${on ? 'var(--accent)' : 'var(--surface)'}" ` +
+      `stroke="${on ? 'var(--accent)' : 'var(--line-2)'}" stroke-width="${on ? 2 : 1.2}" ` +
+      `style="cursor:pointer"><title>แผนที่ ${i + 1} · เวลา ${fmt(p.f1, 1)} ชม. · ` +
+      `ต้นทุน ${fmt(p.f3)} บาท · CVaR ${fmt(p.f4, 1)} ตัน</title></circle>`;
+  }).join('');
+
+  svg.innerHTML = axis + dots;
+}
+
+/* ---------- หน้าแอดมิน ---------- */
+
+function renderAdmin() {
+  if (!S.result) return;
+  const plan = currentPlan(S);
+  const gapCount = S.farms.filter(f => f.gap).length;
+  const demand = S.buyers.reduce((a, b) => a + b.demand, 0) || 1;
+  const pairs = S.result.A.length + S.result.rejected.length;
+
+  $('a-tiles').innerHTML =
+    tile('เกษตรกรในระบบ', S.farms.length, 'ราย', `ได้รับรอง GAP ${gapCount} ราย`) +
+    tile('ผู้ประกอบการ', S.buyers.length, 'ราย', `เปิดความต้องการรวม ${fmt(demand)} ตัน`) +
+    tile('คู่ที่ผ่านเข้าสมการ', S.result.A.length, 'คู่', `จากทั้งหมด ${pairs} คู่`) +
+    tile('อัตราจับคู่', plan ? fmt((plan.matched / demand) * 100) : '–', '%',
+      plan ? `${fmt(plan.matched, 1)} จาก ${fmt(demand)} ตัน` : '–');
+
+  const byRule = new Map();
+  for (const r of S.result.rejected) {
+    const e = byRule.get(r.rule) ?? { n: 0, t: 0 };
+    e.n += 1; e.t += supplyTons(r.f);
+    byRule.set(r.rule, e);
+  }
+  const ordered = [...byRule.entries()].sort((a, b) => b[1].t - a[1].t);
+
+  $('a-rejsum').textContent = `${S.result.rejected.length} คู่จาก ${pairs} คู่`;
+  $('a-rejects').innerHTML =
+    '<thead><tr><th>กฎ</th><th>เหตุผล</th><th class="r">จำนวนคู่</th>' +
+    '<th class="r">ปริมาณ (ตัน)</th></tr></thead><tbody>' +
+    (ordered.length
+      ? ordered.map(([k, v]) =>
+          `<tr><td><span class="pill p-crit code">${k}</span></td><td>${esc(RULES[k])}</td>` +
+          `<td class="r num">${v.n}</td><td class="r num">${fmt(v.t)}</td></tr>`).join('')
+      : '<tr><td colspan="4" class="sub">ไม่มีคู่ที่ถูกตัดออก</td></tr>') + '</tbody>';
+
+  $('a-solve').innerHTML =
+    kv('เวกเตอร์น้ำหนักที่สำรวจ', `${S.result.vectors} ชุด`) +
+    kv('แผนที่ประเมิน', `${S.result.plans} แผน`) +
+    kv('แผนบน Pareto front', `${S.result.front.length} แผน`) +
+    kv('ฉากทัศน์ผลผลิต', `${S.p.scen} ชุด`) +
+    kv('เวลาประมวลผล', `${S.result.ms} มิลลิวินาที`);
+
+  $('a-store').textContent = S.stored
+    ? 'ข้อมูลถูกบันทึกไว้ในเบราว์เซอร์เครื่องนี้เท่านั้น เครื่องอื่นจะไม่เห็น ใช้ปุ่มสำรองข้อมูลด้านล่างเพื่อย้ายหรือส่งต่อ'
+    : 'เบราว์เซอร์นี้ไม่อนุญาตให้บันทึกข้อมูล สิ่งที่แก้ไขจะหายเมื่อรีเฟรช ควรสำรองข้อมูลเป็นไฟล์ไว้';
+
+  const issues = [];
+  const today = new Date(`${todayISO()}T00:00:00Z`);
+  const DAY = 86400000;
+  for (const f of S.farms) {
+    if (!(f.area > 0)) issues.push([f.id, 'เนื้อที่ปลูกต้องมากกว่าศูนย์']);
+    if (f.ask < 5 || f.ask > 8) issues.push([f.id, 'ราคานอกช่วงอ้างอิง 5.00–8.00 บาท/กก.']);
+    if (f.seed > 0.05) issues.push([f.id, 'สัดส่วนเครือมีเม็ดสูงผิดปกติ']);
+    const h = harvestDate(f).getTime();
+    if (h < today.getTime() - prodOf(f).shelfDays * DAY) issues.push([f.id, `เก็บเกี่ยวไปแล้วตั้งแต่ ${thDateFull(harvestDate(f))} ควรอัปเดตวันหัวปลีออกรอบใหม่`]);
+    if (h > today.getTime() + 365 * DAY) issues.push([f.id, 'วันเก็บเกี่ยวห่างจากวันนี้เกินหนึ่งปี']);
+  }
+  const noGeo = S.farms.filter(f => !Number.isFinite(f.lat)).map(f => f.id);
+  if (noGeo.length) issues.push([`${noGeo.length} แปลง`, `ยังไม่มีพิกัด GPS ระยะทางคิดจากจุดกลางจังหวัด (${noGeo.join(' ')})`]);
+  for (const b of S.buyers) {
+    if (new Date(`${b.due}T00:00:00Z`) < today) issues.push([b.id, `วันกำหนดรับของ ${isoDate(b.due)} ผ่านไปแล้ว`]);
+    if (windowStart(b) > new Date(`${b.due}T00:00:00Z`)) issues.push([b.id, 'วันเริ่มรับของอยู่หลังวันกำหนดส่ง']);
+  }
+
+  $('a-shacl').innerHTML = issues.length
+    ? `<div class="note note-warn"><b>ไม่ผ่าน SHACL ${issues.length} รายการ</b></div>` +
+      '<div class="scroll"><table><tbody>' +
+      issues.map(([id, msg]) => `<tr><td class="code">${id}</td><td>${esc(msg)}</td></tr>`).join('') +
+      '</tbody></table></div>'
+    : '<div class="note note-ok">ข้อมูลนำเข้าผ่าน SHACL ทุกรายการ</div>';
+}
+
+/* ---------- หน้าฐานข้อมูล ---------- */
+
+function renderDatabase() {
+  const table = $('d-map');
+  if (!table.dataset.done) {
+    table.innerHTML =
+      '<thead><tr><th>คลาส</th><th>property</th><th>สัญลักษณ์</th><th>หน่วย</th>' +
+      '<th>ใช้ในสมการ</th></tr></thead><tbody>' +
+      ONTOLOGY_MAP.map(([cls, prop, sym, unit, use]) =>
+        `<tr><td class="code">${cls}</td><td class="code">${prop}</td>` +
+        `<td class="code"><b>${sym}</b></td><td>${esc(unit)}</td><td>${esc(use)}</td></tr>`).join('') +
+      '</tbody>';
+    table.dataset.done = '1';
+  }
+
+  if (!S.result) return;
+  const f = selectedFarm(S);
+  const ok = S.result.A.filter(a => a.f.id === f.id);
+  const no = S.result.rejected.filter(a => a.f.id === f.id);
+
+  const lines = ['@prefix agri: <http://lnagri.org/onto#> .', ''];
+  for (const a of ok.slice(0, 4)) lines.push(`agri:${f.id} agri:canSupply agri:${a.b.id} .`);
+  if (ok.length) lines.push('');
+  for (const a of no.slice(0, 3)) {
+    lines.push(`agri:${f.id} agri:rejectedFor agri:${a.b.id} ;`);
+    lines.push(`  agri:rejectRule   "${a.rule}" ;`);
+    lines.push(`  agri:rejectReason "${RULES[a.rule]}" .`);
+  }
+  if (!ok.length && !no.length) lines.push('# ไม่มี triple สำหรับแปลงนี้');
+
+  $('d-triples').textContent = lines.join('\n');
+  $('d-triplesum').textContent = `${f.id} · ผ่าน ${ok.length} คู่ ถูกตัด ${no.length} คู่`;
+}
+
+/* ---------- การผูก event ---------- */
+
+function on(id, event, handler) {
+  $(id).addEventListener(event, handler);
+}
+
+function bindTabs() {
+  for (const view of VIEWS) {
+    on(`tab-${view}`, 'click', () => {
+      for (const other of VIEWS) {
+        const active = other === view;
+        $(`tab-${other}`).setAttribute('aria-selected', String(active));
+        $(`v-${other}`).hidden = !active;
+      }
+    });
+  }
+}
+
+function bindFarmer() {
+  on('f-pick', 'change', e => { S.farmSel = e.target.value; save(S); renderAll(); });
+  on('f-name', 'input', e => { selectedFarm(S).name = e.target.value; save(S); renderFarmer(); });
+  on('f-dist', 'input', e => { selectedFarm(S).district = e.target.value; save(S); });
+
+  on('f-prov', 'change', e => {
+    const f = selectedFarm(S);
+    f.province = e.target.value;
+    const [cx, cy] = PROV[f.province] ?? [0, 0];
+    const jitter = (parseInt(f.id.replace(/\D/g, ''), 10) || 1) % 7 - 3;
+    f.x = cx + jitter * 3;
+    f.y = cy + jitter * 4;
+    recompute();
+  });
+
+  on('f-prod', 'change', e => { selectedFarm(S).product = e.target.value; recompute(); });
+  on('f-area', 'input', e => {
+    const v = parseFloat(e.target.value);
+    if (v > 0) { selectedFarm(S).area = v; recompute(); }
+  });
+  on('f-price', 'input', e => {
+    const v = parseFloat(e.target.value);
+    if (v > 0) { selectedFarm(S).ask = v; recompute(); }
+  });
+  on('f-flower', 'change', e => {
+    if (e.target.value) { selectedFarm(S).flower = e.target.value; recompute(); }
+  });
+  on('f-size', 'change', e => { selectedFarm(S).size = e.target.value; recompute(); });
+  on('f-seed', 'input', e => {
+    const v = parseFloat(e.target.value);
+    if (v >= 0) { selectedFarm(S).seed = v; recompute(); }
+  });
+  on('f-gap', 'change', e => { selectedFarm(S).gap = e.target.checked; recompute(); });
+
+  const setGeo = (f, lat, lon) => {
+    f.lat = Math.round(lat * 1e5) / 1e5;
+    f.lon = Math.round(lon * 1e5) / 1e5;
+    Object.assign(f, latLonToXY(f.lat, f.lon));
+  };
+  on('f-geo', 'change', e => {
+    const f = selectedFarm(S);
+    const t = e.target.value.trim();
+    if (!t) {
+      delete f.lat; delete f.lon;
+      const [cx, cy] = PROV[f.province] ?? [0, 0];
+      f.x = cx; f.y = cy;
+      recompute();
+      return;
+    }
+    const m = t.match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/);
+    const lat = m ? parseFloat(m[1]) : NaN, lon = m ? parseFloat(m[2]) : NaN;
+    if (!(lat >= 14 && lat <= 19 && lon >= 98 && lon <= 102)) {
+      $('f-geohint').textContent = 'อ่านพิกัดไม่ได้ หรืออยู่นอกพื้นที่ ใส่แบบ 16.83, 100.43 (คัดลอกจาก Google Maps ได้)';
+      return;
+    }
+    setGeo(f, lat, lon);
+    recompute();
+  });
+  // เบราว์เซอร์ไม่ให้หน้าที่ฝังอยู่ในกรอบเข้าถึงตำแหน่ง จึงซ่อนปุ่มนี้ในกรณีนั้น
+  if (globalThis.self !== globalThis.top) $('f-locate').hidden = true;
+  on('f-locate', 'click', () => {
+    const hint = $('f-geohint');
+    if (!navigator.geolocation) { hint.textContent = 'อุปกรณ์นี้ไม่รองรับการหาตำแหน่ง'; return; }
+    hint.textContent = 'กำลังหาตำแหน่ง...';
+    navigator.geolocation.getCurrentPosition(pos => {
+      const { latitude: lat, longitude: lon } = pos.coords;
+      if (!(lat >= 14 && lat <= 19 && lon >= 98 && lon <= 102)) {
+        hint.textContent = 'ตำแหน่งปัจจุบันอยู่นอกภาคเหนือตอนล่าง ใส่พิกัดแปลงเองแทน';
+        return;
+      }
+      setGeo(selectedFarm(S), lat, lon);
+      recompute();
+    }, () => { hint.textContent = 'หาตำแหน่งไม่ได้ อาจไม่ได้อนุญาตให้เข้าถึงตำแหน่ง ใส่พิกัดเองแทน'; },
+    { enableHighAccuracy: true, timeout: 15000 });
+  });
+
+  on('f-add', 'click', () => {
+    let n = 1;
+    while (S.farms.some(x => x.id === `F${String(n).padStart(2, '0')}`)) n++;
+    const id = `F${String(n).padStart(2, '0')}`;
+    const [cx, cy] = PROV['พิษณุโลก'];
+    S.farms.push({
+      id, name: `แปลงใหม่ ${id}`, district: 'อ.เมือง', province: 'พิษณุโลก',
+      x: cx + (n % 5), y: cy + (n % 7), product: 'maliong', area: 10,
+      flower: addDays(todayISO(), -80), gap: false, size: 'L', seed: 0.005, ask: 7.00
+    });
+    S.farmSel = id;
+    recompute();
+  });
+
+  on('f-del', 'click', () => {
+    if (S.farms.length <= 1) return;
+    const id = selectedFarm(S).id;
+    S.farms = S.farms.filter(x => x.id !== id);
+    for (const k of Object.keys(S.blocked)) if (k.startsWith(`${id}|`)) delete S.blocked[k];
+    for (const k of Object.keys(S.accepted)) if (k.startsWith(`${id}|`)) delete S.accepted[k];
+    S.farmSel = S.farms[0].id;
+    recompute();
+  });
+
+  // ปุ่มยอมรับ ปฏิเสธ และยกเลิก ใช้ event delegation เพราะตารางถูกวาดใหม่ทุกครั้ง
+  $('v-farmer').addEventListener('click', e => {
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    const accept = t.getAttribute('data-acc');
+    const reject = t.getAttribute('data-rej');
+    const undo = t.getAttribute('data-un');
+    if (accept) {
+      // เก็บปริมาณที่ตกลงไว้ เอนจินจะตรึงคู่นี้ไว้ในทุกแผนถัดไป
+      S.accepted[accept] = { q: parseFloat(t.getAttribute('data-q')) || 0, at: todayISO() };
+      save(S); renderAll();
+    }
+    else if (reject) { S.blocked[reject] = 1; delete S.accepted[reject]; recompute(); }
+    else if (undo) { delete S.blocked[undo]; delete S.accepted[undo]; recompute(); }
+  });
+}
+
+function bindBuyer() {
+  on('b-pick', 'change', e => { S.buyerSel = e.target.value; save(S); renderAll(); });
+  on('b-bname', 'input', e => { selectedBuyer(S).name = e.target.value; save(S); renderBuyer(); });
+  on('b-demand', 'input', e => {
+    const v = parseFloat(e.target.value);
+    if (v > 0) { selectedBuyer(S).demand = v; recompute(); }
+  });
+  on('b-max', 'input', e => {
+    const v = parseFloat(e.target.value);
+    if (v > 0) { selectedBuyer(S).maxPrice = v; recompute(); }
+  });
+  on('b-due', 'change', e => {
+    if (e.target.value) { selectedBuyer(S).due = e.target.value; recompute(); }
+  });
+  on('b-from', 'change', e => {
+    if (e.target.value) { selectedBuyer(S).from = e.target.value; recompute(); }
+  });
+  on('b-gap', 'change', e => { selectedBuyer(S).needGap = e.target.checked; recompute(); });
+  on('b-large', 'change', e => { selectedBuyer(S).needLarge = e.target.checked; recompute(); });
+  on('b-seed', 'change', e => { selectedBuyer(S).needSeedless = e.target.checked; recompute(); });
+
+  on('b-add', 'click', () => {
+    let n = 1;
+    while (S.buyers.some(x => x.id === `B${n}`)) n++;
+    const id = `B${n}`;
+    S.buyers.push({
+      id, name: `ผู้ประกอบการใหม่ ${id}`, place: 'อ.เมือง จ.พิษณุโลก', x: 4, y: 26,
+      product: 'maliong', demand: 30, maxPrice: 8.00,
+      from: addDays(todayISO(), 14), due: addDays(todayISO(), 44),
+      needGap: false, needLarge: false, needSeedless: false,
+      use: 'ตั้งค่าความต้องการได้ที่แผงด้านขวา'
+    });
+    S.buyerSel = id;
+    recompute();
+  });
+
+  on('b-del', 'click', () => {
+    if (S.buyers.length <= 1) return;
+    const id = selectedBuyer(S).id;
+    S.buyers = S.buyers.filter(x => x.id !== id);
+    for (const k of Object.keys(S.blocked)) if (k.endsWith(`|${id}`)) delete S.blocked[k];
+    for (const k of Object.keys(S.accepted)) if (k.endsWith(`|${id}`)) delete S.accepted[k];
+    S.buyerSel = S.buyers[0].id;
+    recompute();
+  });
+
+  on('b-copy', 'click', () => {
+    const plan = currentPlan(S);
+    if (!plan) return;
+    const b = selectedBuyer(S);
+    const rows = plan.alloc.filter(a => a.b.id === b.id);
+    const csv = [
+      'ผู้ขาย,อำเภอ,จังหวัด,ปริมาณ(ตัน),ราคา ณ สวน(บาท/กก.),ระยะทาง(กม.),เที่ยวรถ,ต้นทุนถึงโรงงาน(บาท/กก.)',
+      ...rows.map(r => [r.f.name, r.f.district, r.f.province, r.q, r.f.ask, r.km, r.trips,
+        r.landed.toFixed(2)].join(','))
+    ].join('\n');
+
+    const pre = $('b-csv');
+    const btn = $('b-copy');
+    const fallback = () => {
+      pre.textContent = csv;
+      pre.hidden = false;
+      btn.textContent = 'คัดลอกไม่ได้ เลือกข้อความด้านล่างแทน';
+    };
+    try {
+      navigator.clipboard.writeText(csv).then(() => {
+        pre.hidden = true;
+        btn.textContent = 'คัดลอกแล้ว';
+        setTimeout(() => { btn.textContent = 'คัดลอกแผนเป็น CSV'; }, 2000);
+      }, fallback);
+    } catch {
+      fallback();
+    }
+  });
+
+  for (const [id, field] of [['w-time', 'time'], ['w-fair', 'fair'], ['w-cost', 'cost'], ['w-risk', 'risk']]) {
+    on(id, 'input', e => {
+      S.w[field] = parseInt(e.target.value, 10);
+      S.result.scores = topsis(S.result.front, S.w);
+      let best = 0;
+      S.result.scores.forEach((v, i) => { if (v > S.result.scores[best]) best = i; });
+      S.result.best = best;
+      S.planSel = null;
+      save(S);
+      renderAll();
+    });
+  }
+
+  const rowByKey = key => buyerRows().find(r => pairKey(r.f.id, r.b.id) === key);
+  const afterShip = () => { save(S); renderShipping(); renderFarmer(); };
+  $('v-buyer').addEventListener('click', e => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t) return;
+    const go = t.getAttribute('data-go'), arrive = t.getAttribute('data-arrive'), fix = t.getAttribute('data-fix');
+    if (go) { const r = rowByKey(go); if (r && dispatchTrip(S, r)) afterShip(); return; }
+    if (arrive) { const r = rowByKey(arrive); if (r && arriveTrip(S, r)) afterShip(); return; }
+    if (fix) { const r = rowByKey(fix); if (r) { setProblem(S, r, null); afterShip(); } return; }
+    if (t.closest('select, button')) return;
+    const pick = t.closest('[data-ship]');
+    if (pick) { S.shipSel = S.shipSel === pick.getAttribute('data-ship') ? null : pick.getAttribute('data-ship'); renderShipping(); }
+  });
+  $('v-buyer').addEventListener('change', e => {
+    const t = e.target;
+    if (!(t instanceof HTMLSelectElement) || !t.hasAttribute('data-prob') || !t.value) return;
+    const r = rowByKey(t.getAttribute('data-prob'));
+    if (r) { setProblem(S, r, t.value); afterShip(); }
+  });
+  // ขยับตำแหน่งรถบนแผนที่ทุก 30 วินาทีเมื่อมีรถกำลังวิ่ง
+  setInterval(() => {
+    if ($('v-buyer').hidden) return;
+    if (buyerRows().some(r => shipmentOf(S, r).status === 'transit')) renderShipping();
+  }, 30000);
+
+  on('b-chart', 'click', e => {
+    const i = e.target instanceof Element ? e.target.getAttribute('data-i') : null;
+    if (i === null) return;
+    S.planSel = parseInt(i, 10);
+    renderAll();
+  });
+}
+
+function fillParams() {
+  for (const [id, field] of PARAM_FIELDS) $(id).value = S.p[field];
+  $('p-price').checked = S.p.includePrice;
+}
+
+function bindAdmin() {
+  for (const [id, field, isInt] of PARAM_FIELDS) {
+    on(id, 'input', e => {
+      const v = parseFloat(e.target.value);
+      if (Number.isNaN(v)) return;
+      S.p[field] = isInt ? Math.round(v) : v;
+      recompute();
+    });
+  }
+  on('p-price', 'change', e => { S.p.includePrice = e.target.checked; recompute(); });
+
+  on('p-reset', 'click', () => {
+    clearStore(S);
+    S.farms = makeFarms();
+    S.buyers = makeBuyers();
+    S.p = { ...DEFAULTS };
+    S.w = { ...DEFAULT_WEIGHTS };
+    S.blocked = {};
+    S.accepted = {};
+    S.shipments = {};
+    S.farmSel = 'F01';
+    S.buyerSel = 'B1';
+    fillParams();
+    recompute();
+  });
+
+  on('run', 'click', recompute);
+  bindData();
+}
+
+/* ---------- นำเข้าและส่งออก ---------- */
+
+function bindData() {
+  const msg = (text, ok = true) => {
+    const el = $('io-msg');
+    el.className = `note ${ok ? 'note-ok' : 'note-warn'}`;
+    el.textContent = text;
+    el.hidden = false;
+  };
+
+  on('io-template', 'click', async () => msg(await offerDownload('แม่แบบรายชื่อแปลง.csv', farmCsvTemplate())));
+  on('io-backup', 'click', async () =>
+    msg(await offerDownload(`สำรองข้อมูลจับคู่เกษตร-${todayISO()}.json`, backupJson(S))));
+  on('io-plan', 'click', async () => {
+    const plan = currentPlan(S);
+    if (!plan) { msg('ยังไม่มีแผนให้ส่งออก', false); return; }
+    msg(await offerDownload(`แผนจับคู่-${todayISO()}.csv`, planCsv(plan, S.accepted)));
+  });
+
+  const importText = (text, name = '') => {
+    const t = String(text ?? '').trim();
+    if (!t) { msg('ยังไม่มีข้อมูลให้นำเข้า', false); return; }
+    if (t.startsWith('{') || /\.json$/i.test(name)) {
+      try {
+        const d = restoreJson(t);
+        S.farms = d.farms; S.buyers = d.buyers;
+        S.p = { ...DEFAULTS, ...d.p }; S.w = { ...DEFAULT_WEIGHTS, ...d.w };
+        S.blocked = d.blocked; S.accepted = d.accepted; S.shipments = d.shipments;
+        S.farmSel = S.farms[0].id; S.buyerSel = S.buyers[0].id;
+        fillParams();
+        recompute();
+        msg(`กู้คืนข้อมูลแล้ว แปลง ${S.farms.length} ราย ผู้ประกอบการ ${S.buyers.length} ราย`);
+      } catch (e) {
+        msg(e.message, false);
+      }
+      return;
+    }
+    const { farms, errors } = farmsFromCsv(t);
+    if (!farms.length) {
+      msg(`นำเข้าไม่ได้ ${errors.map(e => `แถว ${e.line}: ${e.msg}`).join(' / ')}`, false);
+      return;
+    }
+    S.farms = farms;
+    S.blocked = {}; S.accepted = {}; S.shipments = {};
+    S.farmSel = farms[0].id;
+    recompute();
+    msg(`นำเข้าแปลง ${farms.length} ราย แทนข้อมูลเดิม` +
+      (errors.length ? ` · ข้าม ${errors.length} แถว: ${errors.map(e => `แถว ${e.line} ${e.msg}`).join(' / ')}` : ''),
+      errors.length === 0);
+  };
+
+  on('io-file', 'change', e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => { importText(reader.result, file.name); e.target.value = ''; };
+    reader.onerror = () => msg('อ่านไฟล์ไม่ได้', false);
+    reader.readAsText(file, 'utf-8');
+  });
+  on('io-paste-go', 'click', () => importText($('io-paste').value));
+}
+
+/* ---------- จุดเริ่มต้น ---------- */
+
+export function mount(state) {
+  S = state;
+  bindTabs();
+  bindFarmer();
+  bindBuyer();
+  bindAdmin();
+  fillParams();
+  recompute();
+}
