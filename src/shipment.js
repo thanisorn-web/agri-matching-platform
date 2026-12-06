@@ -104,3 +104,34 @@ export function shipmentSummary(S, rows, now = Date.now()) {
   }
   return out;
 }
+
+/**
+ * ผลกระทบถ้าลบแปลงนี้ ใช้ตัดสินว่าลบได้ไหมและแสดงคำเตือนก่อนยืนยัน
+ * rows คือแถวในแผนปัจจุบันของแปลงนี้ (plan.alloc ที่ f.id ตรงกัน)
+ * ลบไม่ได้ถ้ามีรถกำลังวิ่งอยู่ เพราะของอยู่ระหว่างทางและยังไม่มีใครรับ
+ */
+export function farmDeleteImpact(S, farmId, rows, now = Date.now()) {
+  const mine = rows.filter(r => r.f.id === farmId);
+  const ships = mine.map(r => ({ r, s: shipmentOf(S, r, now) }));
+  const transit = ships.filter(x => x.s.status === 'transit').length;
+  const accepted = Object.keys(S.accepted ?? {}).filter(k => k.startsWith(`${farmId}|`)).length;
+  const deliveredTons = ships.reduce((t, x) => t + x.s.deliveredTons, 0);
+  const problem = ships.filter(x => x.s.status === 'problem').length;
+  return {
+    canDelete: S.farms.length > 1 && transit === 0,
+    lastFarm: S.farms.length <= 1,
+    offers: mine.length, accepted, transit, problem, deliveredTons
+  };
+}
+
+/** ลบแปลงพร้อมข้อมูลที่ผูกกับแปลงนั้น (คู่ที่ปฏิเสธ คู่ที่ยืนยัน และสถานะการขนส่ง) คืน true ถ้าลบสำเร็จ */
+export function removeFarm(S, farmId) {
+  if (S.farms.length <= 1 || !S.farms.some(f => f.id === farmId)) return false;
+  S.farms = S.farms.filter(f => f.id !== farmId);
+  for (const bag of [S.blocked, S.accepted, S.shipments]) {
+    if (!bag) continue;
+    for (const k of Object.keys(bag)) if (k.startsWith(`${farmId}|`)) delete bag[k];
+  }
+  if (S.farmSel === farmId) S.farmSel = S.farms[0].id;
+  return true;
+}

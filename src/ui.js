@@ -8,7 +8,9 @@ import {
   todayISO, addDays, latLonToXY
 } from './data.js';
 import { farmCsvTemplate, farmsFromCsv, backupJson, restoreJson, planCsv } from './io.js';
-import { STATUS, shipmentOf, dispatchTrip, arriveTrip, setProblem, shipmentSummary } from './shipment.js';
+import {
+  STATUS, shipmentOf, dispatchTrip, arriveTrip, setProblem, shipmentSummary, farmDeleteImpact, removeFarm
+} from './shipment.js';
 import { fmt, esc, thDateFull, pairKey } from './format.js';
 import { save, clearStore } from './store.js';
 import { currentPlan, currentPlanIndex, selectedFarm, selectedBuyer } from './state.js';
@@ -181,6 +183,7 @@ function renderMarket() {
 
 function renderFarmer() {
   const f = selectedFarm(S);
+  $('f-delbox').hidden = true;
 
   $('f-pick').innerHTML = options(S.farms.map(x => [x.id, `${x.name} · ${x.district}`]), f.id);
   $('f-prov').innerHTML = options(Object.keys(PROV).map(p => [p, p]), f.province);
@@ -774,15 +777,40 @@ function bindFarmer() {
     recompute();
   });
 
+  // ลบแปลง ถามยืนยันในหน้าก่อน (หน้าออนไลน์ที่ฝังในกรอบเปิดกล่อง confirm ของเบราว์เซอร์ไม่ได้)
   on('f-del', 'click', () => {
-    if (S.farms.length <= 1) return;
-    const id = selectedFarm(S).id;
-    S.farms = S.farms.filter(x => x.id !== id);
-    for (const k of Object.keys(S.blocked)) if (k.startsWith(`${id}|`)) delete S.blocked[k];
-    for (const k of Object.keys(S.accepted)) if (k.startsWith(`${id}|`)) delete S.accepted[k];
-    S.farmSel = S.farms[0].id;
-    recompute();
+    const f = selectedFarm(S);
+    const plan = currentPlan(S);
+    const imp = farmDeleteImpact(S, f.id, plan ? plan.alloc : []);
+    const box = $('f-delbox');
+    $('f-delgo').hidden = !imp.canDelete;
+    if (imp.lastFarm) {
+      $('f-deltitle').textContent = 'ลบไม่ได้ ต้องมีแปลงในระบบอย่างน้อย 1 แปลง';
+      $('f-deltext').textContent = 'เพิ่มแปลงใหม่ก่อน แล้วจึงลบแปลงนี้';
+    } else if (imp.transit > 0) {
+      $('f-deltitle').textContent = `ลบ ${f.name} ไม่ได้ตอนนี้`;
+      $('f-deltext').textContent = `มีรถกำลังขนส่งผลผลิตของแปลงนี้ ${imp.transit} คัน ` +
+        'ให้ผู้ซื้อกดรับของหรือแจ้งปัญหาในหน้าผู้ซื้อก่อน แล้วจึงลบแปลง';
+    } else {
+      const items = [];
+      if (imp.accepted) items.push(`ข้อเสนอที่ยืนยันไว้ ${imp.accepted} รายการจะถูกยกเลิก ผู้ซื้อจะได้แผนใหม่ทันที`);
+      else if (imp.offers) items.push(`ข้อเสนอรอบนี้ ${imp.offers} รายการจะหายไป ระบบจะจัดแผนใหม่ให้ผู้ซื้อ`);
+      if (imp.deliveredTons > 0) items.push(`ประวัติการส่งของ ${fmt(imp.deliveredTons, 1)} ตันจะถูกลบด้วย`);
+      if (imp.problem) items.push(`รายการที่แจ้งปัญหาไว้ ${imp.problem} รายการจะถูกลบด้วย`);
+      items.push('ลบแล้วกู้คืนไม่ได้ ถ้าต้องการเก็บไว้ ให้สำรองข้อมูลในหน้าแอดมินก่อน');
+      $('f-deltitle').textContent = `ลบ ${f.name} (${f.district} ${f.province}) ใช่ไหม`;
+      $('f-deltext').innerHTML = `<ul>${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+    }
+    box.hidden = false;
+    $('f-delno').focus();
   });
+  on('f-delno', 'click', () => { $('f-delbox').hidden = true; $('f-del').focus(); });
+  on('f-delgo', 'click', () => {
+    const f = selectedFarm(S);
+    $('f-delbox').hidden = true;
+    if (removeFarm(S, f.id)) recompute();
+  });
+  on('f-pick', 'change', () => { $('f-delbox').hidden = true; });
 
   // ปุ่มยอมรับ ปฏิเสธ และยกเลิก ใช้ event delegation เพราะตารางถูกวาดใหม่ทุกครั้ง
   $('v-farmer').addEventListener('click', e => {
@@ -843,6 +871,7 @@ function bindBuyer() {
     S.buyers = S.buyers.filter(x => x.id !== id);
     for (const k of Object.keys(S.blocked)) if (k.endsWith(`|${id}`)) delete S.blocked[k];
     for (const k of Object.keys(S.accepted)) if (k.endsWith(`|${id}`)) delete S.accepted[k];
+    for (const k of Object.keys(S.shipments ?? {})) if (k.endsWith(`|${id}`)) delete S.shipments[k];
     S.buyerSel = S.buyers[0].id;
     recompute();
   });

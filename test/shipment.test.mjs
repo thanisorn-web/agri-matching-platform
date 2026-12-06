@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 import { initialState } from '../src/state.js';
 import { solve } from '../src/engine.js';
-import { shipmentOf, dispatchTrip, arriveTrip, setProblem, shipmentSummary } from '../src/shipment.js';
+import { shipmentOf, dispatchTrip, arriveTrip, setProblem, shipmentSummary, farmDeleteImpact, removeFarm } from '../src/shipment.js';
 import { backupJson, restoreJson } from '../src/io.js';
 
 const HOUR = 3600000;
@@ -72,4 +72,43 @@ test('สถานะการขนส่งอยู่ในไฟล์ส�
   S.accepted[key] = { q: row.q };
   dispatchTrip(S, row, 5);
   assert.deepEqual(restoreJson(backupJson(S)).shipments, S.shipments);
+});
+
+test('ลบแปลงแล้วข้อมูลที่ผูกกับแปลงหายไปด้วย แปลงอื่นไม่กระทบ', () => {
+  const { S, row, key } = firstRow();
+  const other = S.result.front[S.result.best].alloc.find(a => a.f.id !== row.f.id);
+  const otherKey = `${other.f.id}|${other.b.id}`;
+  S.accepted[key] = { q: row.q };
+  S.accepted[otherKey] = { q: other.q };
+  S.shipments[key] = { done: 1, departedAt: null, problem: null, log: [] };
+  S.blocked[`${row.f.id}|B9`] = true;
+  S.farmSel = row.f.id;
+  const n = S.farms.length;
+
+  assert.equal(removeFarm(S, row.f.id), true);
+  assert.equal(S.farms.length, n - 1);
+  assert.ok(!S.farms.some(f => f.id === row.f.id));
+  assert.equal(S.accepted[key], undefined);
+  assert.equal(S.shipments[key], undefined);
+  assert.equal(S.blocked[`${row.f.id}|B9`], undefined);
+  assert.ok(S.accepted[otherKey]);
+  assert.notEqual(S.farmSel, row.f.id);
+  // แผนใหม่ต้องไม่มีแปลงที่ลบแล้ว
+  const plan = solve(S).front[0];
+  assert.ok(!plan.alloc.some(a => a.f.id === row.f.id));
+});
+
+test('ลบแปลงไม่ได้ถ้ามีรถกำลังขนส่ง หรือเหลือแปลงเดียว', () => {
+  const { S, row, key } = firstRow();
+  S.accepted[key] = { q: row.q };
+  const rows = S.result.front[S.result.best].alloc;
+  assert.equal(farmDeleteImpact(S, row.f.id, rows).canDelete, true);
+  assert.equal(dispatchTrip(S, row, 0), true);
+  const imp = farmDeleteImpact(S, row.f.id, rows, HOUR / 10);
+  assert.equal(imp.transit, 1);
+  assert.equal(imp.canDelete, false);
+
+  S.farms = S.farms.slice(0, 1);
+  assert.equal(farmDeleteImpact(S, S.farms[0].id, []).canDelete, false);
+  assert.equal(removeFarm(S, S.farms[0].id), false);
 });

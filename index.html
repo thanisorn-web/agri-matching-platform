@@ -110,7 +110,15 @@ img{max-width:100%}
         <div class="note note-mut" id="f-supply">–</div>
         <div class="btnrow">
           <button class="btn btn-sm" id="f-add">เพิ่มแปลงใหม่</button>
-          <button class="btn btn-sm btn-warn" id="f-del">ลบแปลงนี้</button>
+          <button class="btn btn-sm btn-warn" id="f-del" type="button">ลบแปลงนี้</button>
+        </div>
+        <div class="delbox" id="f-delbox" role="alertdialog" aria-labelledby="f-deltitle" hidden>
+          <b id="f-deltitle">–</b>
+          <div id="f-deltext"></div>
+          <div class="btnrow">
+            <button class="btn btn-sm btn-danger" id="f-delgo" type="button">ยืนยันลบแปลง</button>
+            <button class="btn btn-sm" id="f-delno" type="button">ยกเลิก</button>
+          </div>
         </div>
       </div>
     </div>
