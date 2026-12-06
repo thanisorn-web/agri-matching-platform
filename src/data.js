@@ -3,10 +3,11 @@
  * ตัวเลขที่มาจากการสัมภาษณ์จริงระบุไว้ใน README.md
  */
 
+/** image คือภาพตัวอย่างบนการ์ดหน้าตลาด อยู่ใน assets/produce เปลี่ยนเป็นรูปถ่ายจริงได้โดยแก้พาธนี้ */
 export const PRODUCTS = {
   // shelfDays คือจำนวนวันที่ผลผลิตรอส่งได้หลังเก็บเกี่ยวก่อนสุกเกินกว่าที่ผู้ซื้อรับได้ (ค่าประมาณ ต้องยืนยันกับล้ง)
-  maliong: { name: 'กล้วยน้ำหว้า มะลิอ่อง', ageDays: 110, maxHours: 4.0, yieldRai: 1.55, shelfDays: 10 },
-  hom:     { name: 'กล้วยหอมทอง',          ageDays: 120, maxHours: 3.5, yieldRai: 2.10, shelfDays: 7 }
+  maliong: { name: 'กล้วยน้ำหว้า มะลิอ่อง', ageDays: 110, maxHours: 4.0, yieldRai: 1.55, shelfDays: 10, image: 'assets/produce/maliong.svg' },
+  hom:     { name: 'กล้วยหอมทอง',          ageDays: 120, maxHours: 3.5, yieldRai: 2.10, shelfDays: 7, image: 'assets/produce/hom.svg' }
 };
 
 /** พิกัดอ้างอิงรายจังหวัด หน่วยเป็นกิโลเมตรบนระนาบสมมติ จุดกำเนิดอยู่ที่บางกระทุ่ม */

@@ -121,6 +121,11 @@ const CHIPS = [
 ];
 let marketChip = 'all';
 
+/** ไอคอนใบไม้ แสดงเมื่อไม่มีภาพตัวอย่างหรือโหลดภาพไม่ได้ (ภาพจะทับไอคอนนี้) */
+const LEAF = '<svg class="pleaf" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>' +
+  '<path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>';
+
 const mini = (k, v, u) =>
   `<div class="mini"><span class="k">${esc(k)}</span><span class="v">${v} <span class="u">${esc(u)}</span></span></div>`;
 
@@ -148,8 +153,11 @@ function renderMarket() {
   $('m-farms').innerHTML = farms.length
     ? farms.map(({ f, h, sold }) =>
       `<button type="button" class="pcard" data-farm="${esc(f.id)}">` +
-      `<span class="pimg p-${esc(f.product)}">${f.gap ? '<span class="badge">รับรอง GAP</span>' : ''}` +
-      `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span>` +
+      `<span class="pimg p-${esc(f.product)}">` +
+      (prodOf(f).image
+        ? `<img src="${esc(prodOf(f).image)}" alt="${esc(`ภาพตัวอย่าง${prodOf(f).name}`)}" loading="lazy" onerror="this.remove()">`
+        : '') +
+      LEAF + (f.gap ? '<span class="badge">รับรอง GAP</span>' : '') + '</span>' +
       `<span class="pbody"><span class="sub">${esc(prodOf(f).name)}</span>` +
       `<b class="pname">${esc(f.name)}</b>` +
       `<span class="sub">${esc(`${f.district} จ.${f.province}`)}</span>` +
