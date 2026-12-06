@@ -3,6 +3,8 @@
 ต้นแบบแพลตฟอร์มจับคู่อุปสงค์และอุปทานสินค้าเกษตร พร้อมแบบจำลอง
 Multi-Objective Optimization ที่คำนวณจริงในเบราว์เซอร์
 
+เปิดใช้งานออนไลน์ได้ที่ <https://thanisorn-web.github.io/agri-matching-platform/>
+
 ## เริ่มใช้งาน
 
 ```bash
