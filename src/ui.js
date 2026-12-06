@@ -17,7 +17,7 @@ import {
 } from './engine.js';
 
 const $ = id => document.getElementById(id);
-const VIEWS = ['farmer', 'buyer', 'admin', 'db'];
+const VIEWS = ['market', 'farmer', 'buyer', 'admin', 'db'];
 const PARAM_FIELDS = [
   ['p-grid', 'grid', true], ['p-scen', 'scen', true],
   ['p-alpha', 'alpha', false], ['p-beta', 'beta', false],
@@ -91,6 +91,7 @@ function recompute() {
 
 function renderAll() {
   renderHeader();
+  renderMarket();
   renderFarmer();
   renderBuyer();
   renderAdmin();
@@ -107,6 +108,73 @@ function renderHeader() {
   $('hd-f2').textContent = p ? `${fmt(p.f2)}%` : '–';
   $('hd-f3').textContent = p ? `${fmt(p.f3 / 1000)}k บาท` : '–';
   $('hd-f4').textContent = p ? `${fmt(p.f4, 1)} ตัน` : '–';
+}
+
+/* ---------- หน้าตลาดผลผลิต ---------- */
+
+const CHIPS = [
+  ['all', 'ทั้งหมด', () => true],
+  ...Object.keys(PRODUCTS).map(k => [k, PRODUCTS[k].name, f => f.product === k]),
+  ['gap', 'เฉพาะ GAP', f => Boolean(f.gap)]
+];
+let marketChip = 'all';
+
+const mini = (k, v, u) =>
+  `<div class="mini"><span class="k">${esc(k)}</span><span class="v">${v} <span class="u">${esc(u)}</span></span></div>`;
+
+function renderMarket() {
+  const plan = currentPlan(S);
+  const demand = S.buyers.reduce((a, b) => a + b.demand, 0);
+  const maxPrice = S.buyers.length ? Math.max(...S.buyers.map(b => b.maxPrice)) : 0;
+  const provinces = new Set(S.farms.map(f => f.province)).size;
+  $('m-overview').innerHTML =
+    mini('ผู้ซื้อต้องการรวม', fmt(demand), 'ตัน') +
+    mini('แปลงที่ลงขาย', fmt(S.farms.length), 'แปลง') +
+    mini('ราคารับซื้อสูงสุด', fmt(maxPrice, 2), 'บ./กก.') +
+    mini('จังหวัด', fmt(provinces), 'จังหวัด');
+
+  $('m-chips').innerHTML = CHIPS.map(([id, label]) =>
+    `<button type="button" class="chip" data-chip="${esc(id)}" aria-pressed="${id === marketChip}">${esc(label)}</button>`
+  ).join('');
+
+  const test = (CHIPS.find(c => c[0] === marketChip) ?? CHIPS[0])[2];
+  const soldOf = id => plan ? plan.alloc.filter(a => a.f.id === id).reduce((t, a) => t + a.q, 0) : 0;
+  const farms = S.farms.filter(test)
+    .map(f => ({ f, h: harvestDate(f), sold: soldOf(f.id) }))
+    .sort((a, b) => a.h - b.h);
+
+  $('m-farms').innerHTML = farms.length
+    ? farms.map(({ f, h, sold }) =>
+      `<button type="button" class="pcard" data-farm="${esc(f.id)}">` +
+      `<span class="pimg p-${esc(f.product)}">${f.gap ? '<span class="badge">รับรอง GAP</span>' : ''}` +
+      `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span>` +
+      `<span class="pbody"><span class="sub">${esc(prodOf(f).name)}</span>` +
+      `<b class="pname">${esc(f.name)}</b>` +
+      `<span class="sub">${esc(`${f.district} จ.${f.province}`)}</span>` +
+      `<span class="prow"><span><b class="price">${fmt(f.ask, 2)}</b> <span class="sub">บ./กก.</span></span>` +
+      `<span class="sub">ประมาณ ${fmt(supplyTons(f), 1)} ตัน</span></span>` +
+      `<span class="tags"><span class="pill p-warn">เก็บได้ ${esc(thDateFull(h))}</span>` +
+      (sold > 0 ? `<span class="pill p-ok">จับคู่แล้ว ${fmt(sold, 1)} ตัน</span>` : '') +
+      `</span></span></button>`).join('')
+    : '<p class="sub">ไม่มีผลผลิตที่ตรงกับตัวกรองนี้</p>';
+
+  $('m-buyers').innerHTML = S.buyers.map(b => {
+    const got = plan ? plan.alloc.filter(a => a.b.id === b.id).reduce((t, a) => t + a.q, 0) : 0;
+    const tags = [
+      b.needGap ? 'ต้องมี GAP' : 'ไม่บังคับ GAP',
+      b.needLarge ? 'ผลใหญ่' : '',
+      b.needSeedless ? 'ไม่มีเม็ด' : ''
+    ].filter(Boolean);
+    const pct = b.demand > 0 ? Math.min(100, (got / b.demand) * 100) : 0;
+    return `<div class="panel bcard">` +
+      `<div class="bhead"><h3>${esc(b.name)}</h3><b class="bprice">≤ ${fmt(b.maxPrice, 2)} บ./กก.</b></div>` +
+      `<span class="sub">${esc(b.place)} · ${esc(prodOf(b).name)}</span>` +
+      `<p>${esc(b.use)}</p>` +
+      `<span class="tags">${tags.map(t => `<span class="pill p-mut">${esc(t)}</span>`).join('')}</span>` +
+      `<div class="meter" aria-hidden="true"><i style="width:${pct.toFixed(0)}%"></i></div>` +
+      `<div class="bfoot"><span>ต้องการ <b>${fmt(b.demand)} ตัน</b> · จับคู่ได้ ${fmt(got, 1)} ตัน</span>` +
+      `<button type="button" class="btn btn-sm btn-line" data-buyer="${esc(b.id)}">ดูแผนจัดซื้อ</button></div></div>`;
+  }).join('');
 }
 
 /* ---------- หน้าเกษตรกร ---------- */
@@ -226,6 +294,8 @@ function renderBuyer() {
     tile('ต้นทุนเฉลี่ยถึงโรงงาน', fmt(landedAvg, 2), 'บาท/กก.', `เพดานรับซื้อ ${fmt(b.maxPrice, 2)}`) +
     tile('ค่าขนส่งรวม', fmt(freight), 'บาท', `${trips} เที่ยว · ${fmt(km)} กม.`);
 
+  renderPlanPicker();
+
   $('b-plantag').textContent =
     `แผนที่ ${currentPlanIndex(S) + 1} จาก ${S.result.front.length} แผนบน Pareto front`;
 
@@ -282,6 +352,29 @@ function renderBuyer() {
 
   drawParetoChart();
   renderShipping();
+}
+
+/* ---------- การ์ดเลือกแผน ---------- */
+
+/** สรุปแผนบน Pareto front เป็นสามทางเลือกที่อ่านง่าย ต้นทุนต่ำสุด แผนที่ TOPSIS แนะนำ และเวลาสั้นสุด */
+function renderPlanPicker() {
+  const F = S.result?.front ?? [];
+  if (!F.length) { $('b-plans').innerHTML = ''; return; }
+  const argmin = key => F.reduce((bi, p, i) => (p[key] < F[bi][key] ? i : bi), 0);
+  const cur = currentPlanIndex(S);
+  const picks = [
+    { i: argmin('f3'), name: 'ประหยัดที่สุด', desc: 'ต้นทุนรวมต่ำที่สุด แม้ใช้เวลาขนส่งนานกว่า' },
+    { i: S.result.best, name: 'สมดุล', desc: 'แผนที่ดีที่สุดตามน้ำหนักความสำคัญที่ตั้งไว้', rec: true },
+    { i: argmin('f1'), name: 'เร็วที่สุด', desc: 'เวลาขนส่งรวมสั้นที่สุด ผลผลิตสดกว่า' }
+  ];
+  $('b-plans').innerHTML = picks.map(p => {
+    const plan = F[p.i];
+    return `<button type="button" class="plan" data-plan="${p.i}" aria-pressed="${p.i === cur}">` +
+      `<span class="plan-h"><b>${esc(p.name)}</b>${p.rec ? '<span class="pill p-ok">แนะนำ</span>' : ''}</span>` +
+      `<span class="sub">${esc(p.desc)}</span>` +
+      `<span class="plan-n"><span><span class="sub">ต้นทุนรวม</span><b>${fmt(plan.f3)} บาท</b></span>` +
+      `<span><span class="sub">เวลาขนส่งรวม</span><b>${fmt(plan.f1, 1)} ชม.</b></span></span></button>`;
+  }).join('');
 }
 
 /* ---------- ติดตามการขนส่ง ---------- */
@@ -562,16 +655,33 @@ function on(id, event, handler) {
   $(id).addEventListener(event, handler);
 }
 
-function bindTabs() {
-  for (const view of VIEWS) {
-    on(`tab-${view}`, 'click', () => {
-      for (const other of VIEWS) {
-        const active = other === view;
-        $(`tab-${other}`).setAttribute('aria-selected', String(active));
-        $(`v-${other}`).hidden = !active;
-      }
-    });
+function showView(view) {
+  for (const other of VIEWS) {
+    const active = other === view;
+    $(`tab-${other}`).setAttribute('aria-selected', String(active));
+    $(`v-${other}`).hidden = !active;
   }
+  window.scrollTo({ top: 0 });
+}
+
+function bindTabs() {
+  for (const view of VIEWS) on(`tab-${view}`, 'click', () => showView(view));
+  on('brand-home', 'click', e => { e.preventDefault(); showView('market'); });
+}
+
+function bindMarket() {
+  $('v-market').addEventListener('click', e => {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t) return;
+    const chip = t.closest('[data-chip]');
+    if (chip) { marketChip = chip.getAttribute('data-chip'); renderMarket(); return; }
+    const farm = t.closest('[data-farm]');
+    if (farm) { S.farmSel = farm.getAttribute('data-farm'); save(S); renderAll(); showView('farmer'); return; }
+    const buyer = t.closest('[data-buyer]');
+    if (buyer) { S.buyerSel = buyer.getAttribute('data-buyer'); save(S); renderAll(); showView('buyer'); return; }
+    const go = t.closest('[data-goto]');
+    if (go) showView(go.getAttribute('data-goto'));
+  });
 }
 
 function bindFarmer() {
@@ -804,6 +914,13 @@ function bindBuyer() {
     if (buyerRows().some(r => shipmentOf(S, r).status === 'transit')) renderShipping();
   }, 30000);
 
+  on('b-plans', 'click', e => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-plan]') : null;
+    if (!btn) return;
+    S.planSel = parseInt(btn.getAttribute('data-plan'), 10);
+    renderAll();
+  });
+
   on('b-chart', 'click', e => {
     const i = e.target instanceof Element ? e.target.getAttribute('data-i') : null;
     if (i === null) return;
@@ -914,6 +1031,7 @@ function bindData() {
 export function mount(state) {
   S = state;
   bindTabs();
+  bindMarket();
   bindFarmer();
   bindBuyer();
   bindAdmin();

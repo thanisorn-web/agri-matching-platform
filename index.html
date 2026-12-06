@@ -16,28 +16,70 @@ img{max-width:100%}
 </style>
 </head>
 <body>
-<div class="topband"><div class="wrap topbar">
-  <div class="brand"><b>ตลาดจับคู่เกษตร</b><span>ภาคเหนือตอนล่าง 1</span></div>
-  <div class="roundbox">
-    <div class="stat"><span class="k">จับคู่ได้</span><span class="v" id="hd-match">–</span></div>
-    <div class="stat"><span class="k">f1 เวลา</span><span class="v" id="hd-f1">–</span></div>
-    <div class="stat"><span class="k">f2 แปลงไม่ได้ขาย</span><span class="v" id="hd-f2">–</span></div>
-    <div class="stat"><span class="k">f3 ต้นทุน</span><span class="v" id="hd-f3">–</span></div>
-    <div class="stat"><span class="k">f4 CVaR</span><span class="v" id="hd-f4">–</span></div>
-    <button class="btn btn-pri" id="run">รันรอบจับคู่</button>
-  </div>
+<header class="topband"><div class="wrap topbar">
+  <a class="brand" href="#" id="brand-home" aria-label="ตลาดจับคู่เกษตร หน้าแรก">
+    <span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span>
+    <span class="brandtxt"><b>ตลาดจับคู่เกษตร</b><span>ภาคเหนือตอนล่าง 1</span></span>
+  </a>
+  <nav class="tabs" role="tablist" aria-label="หน้าหลัก">
+    <button class="tab" role="tab" id="tab-market" aria-selected="true" aria-controls="v-market">ตลาดผลผลิต</button>
+    <button class="tab" role="tab" id="tab-farmer" aria-selected="false" aria-controls="v-farmer">เกษตรกร</button>
+    <button class="tab" role="tab" id="tab-buyer" aria-selected="false" aria-controls="v-buyer">ผู้ซื้อ</button>
+    <button class="tab" role="tab" id="tab-admin" aria-selected="false" aria-controls="v-admin">แอดมิน</button>
+    <button class="tab" role="tab" id="tab-db" aria-selected="false" aria-controls="v-db">ฐานข้อมูล</button>
+  </nav>
+  <button class="btn btn-pri" id="run">รันรอบจับคู่</button>
+</div>
+<div class="statband"><div class="wrap roundbox" aria-label="ผลรอบจับคู่ล่าสุด">
+  <div class="stat"><span class="k">จับคู่ได้</span><span class="v" id="hd-match">–</span></div>
+  <div class="stat"><span class="k">f1 เวลา</span><span class="v" id="hd-f1">–</span></div>
+  <div class="stat"><span class="k">f2 แปลงไม่ได้ขาย</span><span class="v" id="hd-f2">–</span></div>
+  <div class="stat"><span class="k">f3 ต้นทุน</span><span class="v" id="hd-f3">–</span></div>
+  <div class="stat"><span class="k">f4 CVaR</span><span class="v" id="hd-f4">–</span></div>
 </div></div>
-
-<div class="tabsband"><div class="wrap"><div class="tabs" role="tablist">
-  <button class="tab" role="tab" id="tab-farmer" aria-selected="true" aria-controls="v-farmer">เกษตรกร</button>
-  <button class="tab" role="tab" id="tab-buyer" aria-selected="false" aria-controls="v-buyer">ผู้ประกอบการ</button>
-  <button class="tab" role="tab" id="tab-admin" aria-selected="false" aria-controls="v-admin">แอดมิน</button>
-  <button class="tab" role="tab" id="tab-db" aria-selected="false" aria-controls="v-db">ฐานข้อมูล</button>
-</div></div></div>
+</header>
 
 <main class="wrap">
 
-<section class="view" id="v-farmer" role="tabpanel" aria-labelledby="tab-farmer">
+<section class="view" id="v-market" role="tabpanel" aria-labelledby="tab-market">
+  <div class="hero">
+    <div class="hero-main">
+      <span class="chip-soft">รอบรับซื้อเปิดอยู่ตอนนี้</span>
+      <h1>ขายผลผลิตตรงถึงโรงงานและตลาด ไม่ต้องผ่านคนกลาง</h1>
+      <p>เกษตรกรแจ้งผลผลิตที่จะเก็บได้ ผู้ซื้อแจ้งความต้องการ ระบบจับคู่ให้ตามระยะทาง ราคา และมาตรฐาน พร้อมนัดรถรับของ</p>
+      <div class="btnrow">
+        <button class="btn btn-lg btn-pri" type="button" data-goto="farmer">ลงขายผลผลิต</button>
+        <a class="btn btn-lg btn-light" href="#m-listings">ดูผลผลิตที่พร้อมขาย</a>
+      </div>
+    </div>
+    <div class="panel hero-side">
+      <h2>ภาพรวมรอบนี้</h2>
+      <div class="grid minis" id="m-overview"></div>
+      <p class="sub">ข้อมูลเกษตรกรและราคาเป็นค่าสาธิต</p>
+    </div>
+  </div>
+
+  <section id="m-listings" class="msec">
+    <div class="mhead">
+      <div><h2>ผลผลิตพร้อมขาย</h2><p class="sub">เรียงตามวันเก็บเกี่ยวที่ใกล้ที่สุด กดการ์ดเพื่อดูข้อมูลแปลง</p></div>
+      <div class="chips" id="m-chips" role="group" aria-label="กรองผลผลิต"></div>
+    </div>
+    <div class="grid pcards" id="m-farms"></div>
+  </section>
+
+  <section class="msec">
+    <div class="mhead"><div><h2>ผู้ซื้อที่กำลังหาของ</h2><p class="sub">กดดูแผนจัดซื้อและเกษตรกรที่จับคู่ได้</p></div></div>
+    <div class="grid bcards" id="m-buyers"></div>
+  </section>
+
+  <div class="panel steps">
+    <div><span class="stepno">1</span><h3>แจ้งผลผลิตหรือความต้องการ</h3><p class="sub">เกษตรกรใส่พื้นที่ปลูกและวันหัวปลีออก ผู้ซื้อใส่ปริมาณและราคา</p></div>
+    <div><span class="stepno">2</span><h3>ระบบจับคู่ให้</h3><p class="sub">คัดคู่ที่ไม่ผ่านเงื่อนไขออก แล้วจัดสรรให้คุ้มทั้งต้นทุน เวลา และความเสี่ยง</p></div>
+    <div><span class="stepno">3</span><h3>ตอบรับ แล้วนัดรถ</h3><p class="sub">เกษตรกรกดยืนยัน ผู้ซื้อออกรถ และติดตามได้บนแผนที่จนรับของ</p></div>
+  </div>
+</section>
+
+<section class="view" id="v-farmer" role="tabpanel" aria-labelledby="tab-farmer" hidden>
   <div class="cols">
     <div class="col-side">
       <div class="panel">
@@ -94,7 +136,8 @@ img{max-width:100%}
       </div>
       <div class="grid cards" id="b-tiles"></div>
       <div class="panel">
-        <div class="phead"><h2>แผนจัดซื้อที่แนะนำ</h2><p id="b-plantag">–</p></div>
+        <div class="phead"><h2>เลือกแผนจัดซื้อ</h2><p id="b-plantag">–</p></div>
+        <div class="grid plans" id="b-plans" role="group" aria-label="เลือกแผนจัดซื้อ"></div>
         <div class="scroll"><table id="b-plan"></table></div>
         <div id="b-short"></div>
         <div class="btnrow"><button class="btn btn-sm" id="b-copy">คัดลอกแผนเป็น CSV</button></div>
@@ -114,7 +157,7 @@ img{max-width:100%}
         <div class="note note-mut">กดออกรถได้เมื่อเกษตรกรยืนยันข้อเสนอในหน้าเกษตรกรแล้ว ตำแหน่งรถบนแผนที่ประมาณจากเวลาที่ออกรถเทียบกับเวลาเดินทาง (ยังไม่ได้เชื่อม GPS ของรถ) แผนที่เป็นแผนผังจากพิกัด ไม่ใช่แผนที่ถนน</div>
       </div>
       <div class="panel">
-        <div class="phead"><h2>ทางเลือกบน Pareto front</h2><p>คลิกจุดใดก็ได้เพื่อเลือกแผนนั้น</p></div>
+        <div class="phead"><h2>ทางเลือกทั้งหมดบน Pareto front</h2><p>คลิกจุดใดก็ได้เพื่อเลือกแผนนั้น</p></div>
         <svg class="chart" id="b-chart" viewBox="0 0 480 268" role="img" aria-label="กราฟทางเลือกแผน แกนนอนคือเวลาขนส่งรวม แกนตั้งคือต้นทุนรวม"></svg>
         <div class="legend"><span><span class="dot"></span>แผนที่เลือก</span><span>วงกลมใหญ่ = ความเสี่ยงขาดส่งสูง</span></div>
       </div>
@@ -122,7 +165,7 @@ img{max-width:100%}
     <div class="col-side">
       <div class="panel">
         <div class="phead"><h2>ความต้องการซื้อ</h2></div>
-        <div class="field"><label for="b-pick">เลือกผู้ประกอบการ</label><select id="b-pick"></select></div>
+        <div class="field"><label for="b-pick">เลือกผู้ซื้อ</label><select id="b-pick"></select></div>
         <div class="field"><label for="b-bname">ชื่อ</label><input type="text" id="b-bname"></div>
         <div class="two">
           <div class="field"><label for="b-demand">ปริมาณ (ตัน)</label><input type="number" id="b-demand" min="1" max="2000" step="1"></div>
@@ -138,7 +181,7 @@ img{max-width:100%}
           <div class="check"><input type="checkbox" id="b-seed"><label for="b-seed">ไม่มีเม็ด</label></div>
         </div>
         <div class="btnrow">
-          <button class="btn btn-sm" id="b-add">เพิ่มผู้ประกอบการ</button>
+          <button class="btn btn-sm" id="b-add">เพิ่มผู้ซื้อ</button>
           <button class="btn btn-sm btn-warn" id="b-del">ลบรายนี้</button>
         </div>
       </div>
