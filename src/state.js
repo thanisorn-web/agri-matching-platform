@@ -1,6 +1,7 @@
 /** รูปร่างของ state กลาง ทุกส่วนของแอปอ่านและเขียนผ่านวัตถุนี้ */
 
 import { makeFarms, makeBuyers, DEFAULTS, DEFAULT_WEIGHTS } from './data.js';
+import { viewerOf } from './members.js';
 
 export function initialState() {
   return {
@@ -30,6 +31,9 @@ export function initialState() {
 
     /** ผลลัพธ์ล่าสุดจาก solve() */
     result: null,
+
+    /** ผู้ใช้ที่เข้าระบบและหน้าที่เห็นได้ ดู src/members.js ไม่บันทึกลง localStorage */
+    viewer: viewerOf(null, false),
 
     /** บันทึกลง localStorage สำเร็จหรือไม่ */
     stored: false

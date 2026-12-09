@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>สมาชิก ตลาดจับคู่เกษตร ภาคเหนือตอนล่าง</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="./src/styles.css">
+<style>
+:root{color-scheme:light}
+body{margin:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="topband"><div class="wrap topbar">
+  <a class="brand" href="./index.html" aria-label="ตลาดจับคู่เกษตร กลับหน้าแรก">
+    <span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span>
+    <span class="brandtxt"><b>ตลาดจับคู่เกษตร</b><span>ระบบสมาชิก</span></span>
+  </a>
+  <nav class="tabs" aria-label="เมนูสมาชิก">
+    <a class="tab acc-tab" href="#login" data-view="login">เข้าสู่ระบบ</a>
+    <a class="tab acc-tab" href="#register" data-view="register">สมัครสมาชิก</a>
+    <a class="tab acc-tab" href="#me" data-view="me" hidden>บัญชีของฉัน</a>
+    <a class="tab acc-tab" href="#admin" data-view="admin" hidden>จัดการสมาชิก</a>
+  </nav>
+  <span class="sub" id="who"></span>
+  <button class="btn btn-sm" id="logout" type="button" hidden>ออกจากระบบ</button>
+</div></header>
+
+<main class="wrap">
+<div class="note note-mut" id="demo-note" hidden>
+  โหมดทดลอง: ข้อมูลสมาชิกเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น ใช้ทดลองขั้นตอนสมัครและอนุมัติ ยังไม่ใช่ฐานข้อมูลกลาง
+</div>
+<div class="note note-warn" id="offline" hidden>
+  หน้านี้ต่อฐานข้อมูลไม่ได้ ถ้าเปิดลิงก์บน claude.ai ต้องเข้าสู่ระบบ Claude ก่อน
+  ถ้าเปิดในเครื่องต้องรันเซิร์ฟเวอร์ของโครงการด้วย <span class="code">npm start</span> (Node.js 22.13 ขึ้นไป)
+</div>
+
+<!-- เข้าสู่ระบบ -->
+<section class="view acc-view" id="v-login" hidden>
+  <div class="acc-narrow panel">
+    <div class="phead"><h2>เข้าสู่ระบบ</h2></div>
+    <form id="login-form" class="acc-form" novalidate>
+      <div class="field"><label for="l-id">เบอร์โทรศัพท์หรืออีเมล</label>
+        <input type="text" id="l-id" name="identifier" autocomplete="username" required></div>
+      <div class="field"><label for="l-pw">รหัสผ่าน</label>
+        <input type="password" id="l-pw" name="password" autocomplete="current-password" required></div>
+      <div class="note note-warn" id="l-msg" role="alert" hidden></div>
+      <button class="btn btn-pri" type="submit">เข้าสู่ระบบ</button>
+      <p class="sub">ยังไม่มีบัญชี <a href="#register">สมัครสมาชิก</a></p>
+    </form>
+  </div>
+  <div class="acc-narrow panel" id="demo-box" hidden>
+    <div class="phead"><h2>บัญชีตัวอย่างสำหรับทดลอง</h2></div>
+    <p class="sub">หน้านี้เป็นโหมดทดลอง ข้อมูลสมาชิกเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น คนอื่นไม่เห็น กดบัญชีด้านล่างเพื่อกรอกให้อัตโนมัติ</p>
+    <div class="scroll"><table id="demo-accounts"></table></div>
+    <div class="btnrow"><button class="btn btn-sm btn-warn" type="button" id="demo-reset">ล้างข้อมูลทดลองและเริ่มใหม่</button></div>
+  </div>
+</section>
+
+<!-- สมัครสมาชิก -->
+<section class="view acc-view" id="v-register" hidden>
+  <div class="acc-narrow">
+    <p class="lede">เลือกประเภทสมาชิก แล้วกรอกข้อมูลให้ครบ แอดมินจะตรวจสอบและอนุมัติก่อนเริ่มจับคู่ซื้อขาย</p>
+    <div class="grid acc-roles" role="radiogroup" aria-label="ประเภทสมาชิก">
+      <label class="acc-role"><input type="radio" name="role" value="farmer" form="reg-form" checked>
+        <b>เกษตรกร</b><span class="sub">แจ้งแปลงปลูกและผลผลิตที่จะขาย รับข้อเสนอจากผู้รับซื้อ</span></label>
+      <label class="acc-role"><input type="radio" name="role" value="business" form="reg-form">
+        <b>ผู้ประกอบการสินค้าเกษตร</b><span class="sub">โรงงานแปรรูป ล้ง ผู้ค้าส่ง ตั้งความต้องการซื้อและรับแผนจัดซื้อ</span></label>
+    </div>
+
+    <form id="reg-form" class="panel acc-form" novalidate>
+      <fieldset>
+        <legend>ข้อมูลเข้าระบบ</legend>
+        <div class="two">
+          <div class="field"><label for="r-phone">เบอร์โทรศัพท์ *</label>
+            <input type="tel" id="r-phone" name="phone" autocomplete="tel" inputmode="tel" placeholder="0812345678"><span class="err" data-err="phone"></span></div>
+          <div class="field"><label for="r-email">อีเมล <span data-only="business">*</span><span data-only="farmer">(ถ้ามี)</span></label>
+            <input type="email" id="r-email" name="email" autocomplete="email"><span class="err" data-err="email"></span></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="r-pw">รหัสผ่าน *</label>
+            <input type="password" id="r-pw" name="password" autocomplete="new-password"><span class="hint">อย่างน้อย 8 ตัว มีทั้งตัวอักษรและตัวเลข</span><span class="err" data-err="password"></span></div>
+          <div class="field"><label for="r-pw2">ยืนยันรหัสผ่าน *</label>
+            <input type="password" id="r-pw2" name="password2" autocomplete="new-password"><span class="err" data-err="password2"></span></div>
+        </div>
+      </fieldset>
+
+      <!-- เฉพาะเกษตรกร ตรงกับตาราง farmer_profiles และ farm_plots -->
+      <fieldset data-only="farmer">
+        <legend>ข้อมูลเกษตรกร</legend>
+        <div class="two">
+          <div class="field"><label for="r-fullname">ชื่อ นามสกุล *</label>
+            <input type="text" id="r-fullname" name="fullName" autocomplete="name"><span class="err" data-err="fullName"></span></div>
+          <div class="field"><label for="r-group">กลุ่มหรือวิสาหกิจชุมชน</label>
+            <input type="text" id="r-group" name="groupName"><span class="err" data-err="groupName"></span></div>
+        </div>
+        <div class="field"><label for="r-regno">เลขทะเบียนเกษตรกร (ถ้ามี)</label>
+          <input type="text" id="r-regno" name="farmerRegNo" inputmode="numeric"><span class="err" data-err="farmerRegNo"></span></div>
+      </fieldset>
+
+      <!-- เฉพาะผู้ประกอบการ ตรงกับตาราง business_profiles -->
+      <fieldset data-only="business">
+        <legend>ข้อมูลกิจการ</legend>
+        <div class="two">
+          <div class="field"><label for="r-company">ชื่อกิจการ *</label>
+            <input type="text" id="r-company" name="companyName" autocomplete="organization"><span class="err" data-err="companyName"></span></div>
+          <div class="field"><label for="r-btype">ประเภทกิจการ *</label>
+            <select id="r-btype" name="businessType"></select><span class="err" data-err="businessType"></span></div>
+        </div>
+        <div class="two">
+          <div class="field"><label for="r-jid">เลขนิติบุคคลหรือเลขผู้เสียภาษี</label>
+            <input type="text" id="r-jid" name="juristicId" inputmode="numeric" maxlength="17"><span class="err" data-err="juristicId"></span></div>
+          <div class="field"><label for="r-contact">ชื่อผู้ติดต่อ *</label>
+            <input type="text" id="r-contact" name="contactName"><span class="err" data-err="contactName"></span></div>
+        </div>
+        <div class="field"><label for="r-address">ที่อยู่กิจการ</label>
+          <input type="text" id="r-address" name="address" autocomplete="street-address"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>ที่ตั้ง</legend>
+        <div class="two">
+          <div class="field"><label for="r-district">อำเภอ *</label>
+            <input type="text" id="r-district" name="district"><span class="err" data-err="district"></span></div>
+          <div class="field"><label for="r-prov">จังหวัด *</label>
+            <select id="r-prov" name="province"></select><span class="err" data-err="province"></span></div>
+        </div>
+        <div class="field"><label for="r-geo">พิกัด (ไม่บังคับ)</label>
+          <div class="geo"><input type="text" id="r-geo" inputmode="decimal" placeholder="เช่น 16.83, 100.43"><button class="btn btn-sm" id="r-locate" type="button">ใช้ตำแหน่งปัจจุบัน</button></div>
+          <span class="hint">คัดลอกจาก Google Maps ได้ ใช้คำนวณระยะขนส่ง ถ้าเว้นว่างจะใช้จุดกลางจังหวัด</span><span class="err" data-err="lat"></span></div>
+      </fieldset>
+
+      <fieldset data-only="farmer">
+        <legend>แปลงปลูกแปลงแรก</legend>
+        <div class="two">
+          <div class="field"><label for="r-prod">ชนิดผลผลิต *</label>
+            <select id="r-prod" name="product"></select><span class="err" data-err="product"></span></div>
+          <div class="field"><label for="r-area">เนื้อที่ปลูก (ไร่) *</label>
+            <input type="number" id="r-area" name="areaRai" min="1" max="500" step="0.5"><span class="err" data-err="areaRai"></span></div>
+        </div>
+        <div class="check"><input type="checkbox" id="r-gap" name="gap"><label for="r-gap">ได้รับรองมาตรฐาน GAP แล้ว</label></div>
+        <div class="two" id="r-gapbox" hidden>
+          <div class="field"><label for="r-gapno">เลขที่ใบรับรอง GAP *</label>
+            <input type="text" id="r-gapno" name="gapCertNo"><span class="err" data-err="gapCertNo"></span></div>
+          <div class="field"><label for="r-gapexp">วันหมดอายุใบรับรอง</label>
+            <input type="date" id="r-gapexp" name="gapExpiry"><span class="err" data-err="gapExpiry"></span></div>
+        </div>
+      </fieldset>
+
+      <fieldset data-only="business">
+        <legend>ความต้องการรับซื้อ</legend>
+        <div class="checkrow" id="r-products"></div><span class="err" data-err="products"></span>
+        <div class="two">
+          <div class="field"><label for="r-demand">ปริมาณรับซื้อต่อเดือน (ตัน)</label>
+            <input type="number" id="r-demand" name="monthlyDemandTons" min="1" max="5000" step="1"><span class="err" data-err="monthlyDemandTons"></span></div>
+          <div class="field"><label for="r-maxprice">ราคารับซื้อสูงสุด (บาท/กก.)</label>
+            <input type="number" id="r-maxprice" name="maxPrice" min="1" max="100" step="0.1"><span class="err" data-err="maxPrice"></span></div>
+        </div>
+        <div class="check"><input type="checkbox" id="r-reqgap" name="requireGap"><label for="r-reqgap">รับซื้อเฉพาะผลผลิตที่ได้ GAP</label></div>
+      </fieldset>
+
+      <div class="check"><input type="checkbox" id="r-consent" name="consent"><label for="r-consent">ยินยอมให้ระบบใช้ข้อมูลนี้เพื่อจับคู่ซื้อขาย และแสดงชื่อ อำเภอ จังหวัด และผลผลิตแก่คู่ค้าที่จับคู่ได้</label></div>
+      <span class="err" data-err="consent"></span>
+
+      <div class="note note-warn" id="r-msg" role="alert" hidden></div>
+      <button class="btn btn-pri btn-lg" type="submit" id="r-submit">สมัครสมาชิก</button>
+    </form>
+  </div>
+</section>
+
+<!-- บัญชีของฉัน -->
+<section class="view acc-view" id="v-me" hidden>
+  <div class="acc-narrow panel" id="me-box"></div>
+</section>
+
+<!-- แอดมิน -->
+<section class="view acc-view" id="v-admin" hidden>
+  <div class="grid cards" id="ad-tiles"></div>
+  <div class="cols">
+    <div class="col-main">
+      <div class="panel">
+        <div class="phead"><h2>รายชื่อสมาชิก</h2>
+          <div class="acc-filters">
+            <select id="ad-role" aria-label="กรองตามบทบาท"></select>
+            <select id="ad-status" aria-label="กรองตามสถานะ"></select>
+          </div>
+        </div>
+        <div class="scroll"><table id="ad-users"></table></div>
+      </div>
+      <div class="panel" id="ad-detail" hidden></div>
+    </div>
+    <div class="col-side">
+      <div class="panel">
+        <div class="phead"><h2>เพิ่มแอดมิน</h2></div>
+        <form id="ad-new" class="acc-form" novalidate>
+          <div class="field"><label for="n-name">ชื่อ นามสกุล</label><input type="text" id="n-name" name="fullName"><span class="err" data-err="fullName"></span></div>
+          <div class="field"><label for="n-pos">ตำแหน่งหรือหน่วยงาน</label><input type="text" id="n-pos" name="position"></div>
+          <div class="field"><label for="n-phone">เบอร์โทรศัพท์</label><input type="tel" id="n-phone" name="phone"><span class="err" data-err="phone"></span></div>
+          <div class="field"><label for="n-email">อีเมล</label><input type="email" id="n-email" name="email"><span class="err" data-err="email"></span></div>
+          <div class="field"><label for="n-pw">รหัสผ่านเริ่มต้น</label><input type="password" id="n-pw" name="password" autocomplete="new-password"><span class="err" data-err="password"></span></div>
+          <div class="note" id="n-msg" role="status" hidden></div>
+          <button class="btn btn-sm btn-line" type="submit">สร้างบัญชีแอดมิน</button>
+        </form>
+      </div>
+      <div class="panel">
+        <div class="phead"><h2>ประวัติการดำเนินการ</h2></div>
+        <div id="ad-audit" class="acc-audit"></div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<script type="module" src="./src/account.js"></script>
+</body>
+</html>

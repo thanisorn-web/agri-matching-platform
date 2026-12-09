@@ -14,6 +14,8 @@ import {
 import { fmt, esc, thDateFull, pairKey } from './format.js';
 import { save, clearStore } from './store.js';
 import { currentPlan, currentPlanIndex, selectedFarm, selectedBuyer } from './state.js';
+import { canSee, ownsFarm, ownsBuyer, mergeMembers, callApi, backend } from './members.js';
+import { ROLES, ACCOUNT_STATUS } from './register.js';
 import {
   solve, topsis, prodOf, harvestDate, supplyTons, tripCost, seedPassProbability, windowStart
 } from './engine.js';
@@ -92,12 +94,100 @@ function recompute() {
 }
 
 function renderAll() {
+  renderAccount();
   renderHeader();
   renderMarket();
   renderFarmer();
   renderBuyer();
   renderAdmin();
   renderDatabase();
+}
+
+/* ---------- สมาชิกและสิทธิ์ตามบทบาท (src/members.js) ---------- */
+
+/** หน้าที่ผู้ใช้นี้เปิดได้ เกษตรกรที่ยังไม่มีแปลงในตลาดไม่เห็นหน้าเกษตรกร */
+function visibleViews() {
+  const v = S.viewer;
+  return VIEWS.filter(view => canSee(v, view) &&
+    !(view === 'farmer' && !S.farms.some(f => ownsFarm(v, f))) &&
+    !(view === 'buyer' && !S.buyers.some(b => ownsBuyer(v, b))));
+}
+
+function renderAccount() {
+  const v = S.viewer;
+  const views = visibleViews();
+  for (const view of VIEWS) $(`tab-${view}`).hidden = !views.includes(view);
+  // รันรอบจับคู่เป็นงานของแอดมิน
+  $('run').hidden = !canSee(v, 'admin');
+  const own = v.mode === 'farmer' || v.mode === 'business';
+  for (const id of ['f-add', 'f-del', 'b-add', 'b-del']) $(id).hidden = own;
+
+  if (v.mode === 'demo') {
+    $('acct').innerHTML = '<span class="sub">โหมดสาธิต</span>';
+  } else if (!v.user) {
+    // หน้าออนไลน์รู้ตัวตนจากบัญชี Claude แล้ว เหลือแค่สมัคร
+    $('acct').innerHTML = (backend === 'cloud' ? '' : '<a class="btn btn-sm" href="./account.html#login">เข้าสู่ระบบ</a>') +
+      '<a class="btn btn-sm btn-pri" href="./account.html#register">สมัครสมาชิก</a>';
+  } else {
+    const st = ACCOUNT_STATUS[v.user.status];
+    $('acct').innerHTML =
+      `<a class="acct-me" href="./account.html#${v.mode === 'admin' ? 'admin' : 'me'}">` +
+      `<b>${esc(v.user.displayName)}</b><span class="sub">${esc(ROLES[v.user.role].name)}` +
+      (v.user.status !== 'active' ? ` · ${esc(st.name)}` : '') + '</span></a>' +
+      (backend === 'cloud' ? '' : '<button class="btn btn-sm" type="button" id="acct-out">ออกจากระบบ</button>');
+  }
+
+  $('m-demo').hidden = backend !== 'local';
+  const notice = {
+    guest: ['note-mut', 'ดูผลผลิตและผู้ซื้อได้เลย สมัครสมาชิกเพื่อลงขายผลผลิตหรือตั้งความต้องการซื้อ'],
+    pending: ['note-warn', 'บัญชีของคุณรอแอดมินอนุมัติ เมื่ออนุมัติแล้วรายการของคุณจะขึ้นในตลาดและเข้ารอบจับคู่'],
+    farmer: ['note-ok', 'แปลงของคุณอยู่ในตลาดแล้ว กดที่การ์ดที่มีป้าย "ของคุณ" หรือแท็บเกษตรกร เพื่อแจ้งวันหัวปลีออกและราคา'],
+    business: ['note-ok', 'ความต้องการซื้อของคุณอยู่ในตลาดแล้ว ดูแผนจัดซื้อได้ที่แท็บผู้ซื้อ']
+  }[v.mode];
+  $('m-notice').hidden = !notice;
+  if (notice) { $('m-notice').className = `note ${notice[0]}`; $('m-notice').textContent = notice[1]; }
+
+  // ปุ่มบนแบนเนอร์เปลี่ยนตามบทบาท
+  const cta = {
+    guest: '<a class="btn btn-lg btn-pri" href="./account.html#register">สมัครเพื่อลงขายผลผลิต</a>',
+    pending: '<a class="btn btn-lg btn-pri" href="./account.html#me">ดูสถานะบัญชี</a>',
+    business: '<button class="btn btn-lg btn-pri" type="button" data-goto="buyer">ดูแผนจัดซื้อของฉัน</button>'
+  }[v.mode] ?? '<button class="btn btn-lg btn-pri" type="button" data-goto="farmer">ลงขายผลผลิต</button>';
+  $('m-cta').innerHTML = cta + '<a class="btn btn-lg btn-light" href="#m-listings">ดูผลผลิตที่พร้อมขาย</a>';
+}
+
+/** แผงอนุมัติสมาชิกในหน้าแอดมิน อนุมัติแล้วรายการขึ้นตลาดและเข้ารอบจับคู่ทันที */
+let membersBusy = false;
+async function renderMembers() {
+  const box = $('a-members');
+  box.hidden = S.viewer.mode !== 'admin';
+  if (box.hidden || membersBusy) return;
+  membersBusy = true;
+  const r = await callApi('GET', '/api/admin/users?status=pending');
+  membersBusy = false;
+  const list = r.body.users ?? [];
+  $('a-memsum').textContent = `${list.length} บัญชี`;
+  $('a-memtable').innerHTML = list.length === 0
+    ? '<tbody><tr><td class="sub">ไม่มีบัญชีที่รออนุมัติ</td></tr></tbody>'
+    : '<thead><tr><th>ชื่อ</th><th>บทบาท</th><th>สมัครเมื่อ</th><th></th></tr></thead><tbody>' +
+      list.map(u => `<tr><td><b>${esc(u.displayName)}</b><div class="sub">${esc(u.phone ?? '')}</div></td>` +
+        `<td>${esc(ROLES[u.role].name)}</td><td>${esc(thDateFull(new Date(u.createdAt)))}</td>` +
+        `<td><div class="acts"><button class="btn btn-sm btn-pri" type="button" data-approve="${esc(String(u.id))}">อนุมัติ</button>` +
+        `<a class="btn btn-sm" href="./account.html#admin">ดูรายละเอียด</a></div></td></tr>`).join('') +
+      '</tbody>';
+}
+
+async function approveMember(id) {
+  const r = await callApi('POST', `/api/admin/users/${encodeURIComponent(id)}/status`, { status: 'active' });
+  const msg = $('a-memmsg');
+  msg.hidden = false;
+  if (r.status !== 200) { msg.className = 'note note-warn'; msg.textContent = r.body.error; return; }
+  const market = await callApi('GET', '/api/market');
+  if (market.status === 200) mergeMembers(S, market.body);
+  msg.className = 'note note-ok';
+  msg.textContent = `อนุมัติ ${r.body.user.displayName} แล้ว รายการขึ้นหน้าตลาดและรันรอบจับคู่ใหม่ให้แล้ว`;
+  recompute();
+  renderMembers();
 }
 
 /* ---------- แถบสรุปด้านบน ---------- */
@@ -157,7 +247,8 @@ function renderMarket() {
       (prodOf(f).image
         ? `<img src="${esc(prodOf(f).image)}" alt="${esc(`ภาพตัวอย่าง${prodOf(f).name}`)}" loading="lazy" onerror="this.remove()">`
         : '') +
-      LEAF + (f.gap ? '<span class="badge">รับรอง GAP</span>' : '') + '</span>' +
+      LEAF + (f.gap ? '<span class="badge">รับรอง GAP</span>' : '') +
+      (f.member ? `<span class="badge badge-r">${f.ownerId === S.viewer.user?.id ? 'ของคุณ' : 'สมาชิก'}</span>` : '') + '</span>' +
       `<span class="pbody"><span class="sub">${esc(prodOf(f).name)}</span>` +
       `<b class="pname">${esc(f.name)}</b>` +
       `<span class="sub">${esc(`${f.district} จ.${f.province}`)}</span>` +
@@ -177,7 +268,7 @@ function renderMarket() {
     ].filter(Boolean);
     const pct = b.demand > 0 ? Math.min(100, (got / b.demand) * 100) : 0;
     return `<div class="panel bcard">` +
-      `<div class="bhead"><h3>${esc(b.name)}</h3><b class="bprice">≤ ${fmt(b.maxPrice, 2)} บ./กก.</b></div>` +
+      `<div class="bhead"><h3>${esc(b.name)}${b.member ? ` <span class="pill p-ok">${b.ownerId === S.viewer.user?.id ? 'ของคุณ' : 'สมาชิก'}</span>` : ''}</h3><b class="bprice">≤ ${fmt(b.maxPrice, 2)} บ./กก.</b></div>` +
       `<span class="sub">${esc(b.place)} · ${esc(prodOf(b).name)}</span>` +
       `<p>${esc(b.use)}</p>` +
       `<span class="tags">${tags.map(t => `<span class="pill p-mut">${esc(t)}</span>`).join('')}</span>` +
@@ -193,7 +284,7 @@ function renderFarmer() {
   const f = selectedFarm(S);
   $('f-delbox').hidden = true;
 
-  $('f-pick').innerHTML = options(S.farms.map(x => [x.id, `${x.name} · ${x.district}`]), f.id);
+  $('f-pick').innerHTML = options(S.farms.filter(x => ownsFarm(S.viewer, x)).map(x => [x.id, `${x.name} · ${x.district}`]), f.id);
   $('f-prov').innerHTML = options(Object.keys(PROV).map(p => [p, p]), f.province);
   $('f-prod').innerHTML = options(Object.keys(PRODUCTS).map(k => [k, PRODUCTS[k].name]), f.product);
   $('f-name').value = f.name;
@@ -271,7 +362,7 @@ function renderFarmer() {
 function renderBuyer() {
   const b = selectedBuyer(S);
 
-  $('b-pick').innerHTML = options(S.buyers.map(x => [x.id, x.name]), b.id);
+  $('b-pick').innerHTML = options(S.buyers.filter(x => ownsBuyer(S.viewer, x)).map(x => [x.id, x.name]), b.id);
   $('b-bname').value = b.name;
   $('b-demand').value = b.demand;
   $('b-max').value = b.maxPrice;
@@ -667,6 +758,11 @@ function on(id, event, handler) {
 }
 
 function showView(view) {
+  if (!visibleViews().includes(view)) {
+    // ยังไม่ได้เข้าระบบ พาไปสมัคร ส่วนบทบาทอื่นอยู่หน้าเดิม
+    if (S.viewer.mode === 'guest') location.href = './account.html#register';
+    return;
+  }
   for (const other of VIEWS) {
     const active = other === view;
     $(`tab-${other}`).setAttribute('aria-selected', String(active));
@@ -687,9 +783,17 @@ function bindMarket() {
     const chip = t.closest('[data-chip]');
     if (chip) { marketChip = chip.getAttribute('data-chip'); renderMarket(); return; }
     const farm = t.closest('[data-farm]');
-    if (farm) { S.farmSel = farm.getAttribute('data-farm'); save(S); renderAll(); showView('farmer'); return; }
+    if (farm) {
+      const id = farm.getAttribute('data-farm');
+      if (!ownsFarm(S.viewer, S.farms.find(x => x.id === id))) { if (S.viewer.mode === 'guest') showView('farmer'); return; }
+      S.farmSel = id; save(S); renderAll(); showView('farmer'); return;
+    }
     const buyer = t.closest('[data-buyer]');
-    if (buyer) { S.buyerSel = buyer.getAttribute('data-buyer'); save(S); renderAll(); showView('buyer'); return; }
+    if (buyer) {
+      const id = buyer.getAttribute('data-buyer');
+      if (!ownsBuyer(S.viewer, S.buyers.find(x => x.id === id))) { if (S.viewer.mode === 'guest') showView('buyer'); return; }
+      S.buyerSel = id; save(S); renderAll(); showView('buyer'); return;
+    }
     const go = t.closest('[data-goto]');
     if (go) showView(go.getAttribute('data-goto'));
   });
@@ -1065,8 +1169,22 @@ function bindData() {
 
 /* ---------- จุดเริ่มต้น ---------- */
 
+function bindAccount() {
+  $('acct').addEventListener('click', async e => {
+    if (!(e.target instanceof Element) || !e.target.closest('#acct-out')) return;
+    await callApi('POST', '/api/logout');
+    location.reload();
+  });
+  $('a-members').addEventListener('click', e => {
+    const id = e.target instanceof Element ? e.target.closest('[data-approve]')?.getAttribute('data-approve') : null;
+    if (id) approveMember(id);
+  });
+  renderMembers();
+}
+
 export function mount(state) {
   S = state;
+  bindAccount();
   bindTabs();
   bindMarket();
   bindFarmer();

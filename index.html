@@ -28,6 +28,7 @@ img{max-width:100%}
     <button class="tab" role="tab" id="tab-admin" aria-selected="false" aria-controls="v-admin">แอดมิน</button>
     <button class="tab" role="tab" id="tab-db" aria-selected="false" aria-controls="v-db">ฐานข้อมูล</button>
   </nav>
+  <div class="acct" id="acct"></div>
   <button class="btn btn-pri" id="run">รันรอบจับคู่</button>
 </div>
 <div class="statband"><div class="wrap roundbox" aria-label="ผลรอบจับคู่ล่าสุด">
@@ -42,12 +43,14 @@ img{max-width:100%}
 <main class="wrap">
 
 <section class="view" id="v-market" role="tabpanel" aria-labelledby="tab-market">
+  <div class="note note-mut" id="m-demo" hidden>โหมดทดลอง: ข้อมูลสมาชิกเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น ลองเข้าสู่ระบบด้วยบัญชีตัวอย่างได้ที่หน้า <a href="./account.html#login">เข้าสู่ระบบ</a></div>
+  <div class="note" id="m-notice" hidden></div>
   <div class="hero">
     <div class="hero-main">
       <span class="chip-soft">รอบรับซื้อเปิดอยู่ตอนนี้</span>
       <h1>ขายผลผลิตตรงถึงโรงงานและตลาด ไม่ต้องผ่านคนกลาง</h1>
       <p>เกษตรกรแจ้งผลผลิตที่จะเก็บได้ ผู้ซื้อแจ้งความต้องการ ระบบจับคู่ให้ตามระยะทาง ราคา และมาตรฐาน พร้อมนัดรถรับของ</p>
-      <div class="btnrow">
+      <div class="btnrow" id="m-cta">
         <button class="btn btn-lg btn-pri" type="button" data-goto="farmer">ลงขายผลผลิต</button>
         <a class="btn btn-lg btn-light" href="#m-listings">ดูผลผลิตที่พร้อมขาย</a>
       </div>
@@ -206,6 +209,11 @@ img{max-width:100%}
 </section>
 
 <section class="view" id="v-admin" role="tabpanel" aria-labelledby="tab-admin" hidden>
+  <div class="panel" id="a-members" hidden>
+    <div class="phead"><h2>สมาชิกที่รออนุมัติ</h2><p id="a-memsum">–</p></div>
+    <div class="scroll"><table id="a-memtable"></table></div>
+    <div class="note" id="a-memmsg" role="status" hidden></div>
+  </div>
   <div class="grid cards" id="a-tiles"></div>
   <div class="cols">
     <div class="col-main">
