@@ -6,7 +6,7 @@
 <title>ตลาดจับคู่เกษตร ภาคเหนือตอนล่าง</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="./src/styles.css">
 <style>
 :root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -16,12 +16,13 @@ img{max-width:100%}
 </style>
 </head>
 <body>
+<a class="skip" href="#main">ข้ามไปเนื้อหาหลัก</a>
 <header class="topband"><div class="wrap topbar">
   <a class="brand" href="#" id="brand-home" aria-label="ตลาดจับคู่เกษตร หน้าแรก">
     <span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span>
     <span class="brandtxt"><b>ตลาดจับคู่เกษตร</b><span>ภาคเหนือตอนล่าง 1</span></span>
   </a>
-  <nav class="tabs" role="tablist" aria-label="หน้าหลัก">
+  <nav class="tabs" id="tabs" role="tablist" aria-label="หน้าหลัก">
     <button class="tab" role="tab" id="tab-market" aria-selected="true" aria-controls="v-market">ตลาดผลผลิต</button>
     <button class="tab" role="tab" id="tab-farmer" aria-selected="false" aria-controls="v-farmer">เกษตรกร</button>
     <button class="tab" role="tab" id="tab-buyer" aria-selected="false" aria-controls="v-buyer">ผู้ซื้อ</button>
@@ -31,29 +32,35 @@ img{max-width:100%}
   <div class="acct" id="acct"></div>
   <button class="btn btn-pri" id="run">รันรอบจับคู่</button>
 </div>
-<div class="statband"><div class="wrap roundbox" aria-label="ผลรอบจับคู่ล่าสุด">
+<div class="statband" id="statband"><div class="wrap roundbox" aria-label="ผลรอบจับคู่ล่าสุด">
   <div class="stat"><span class="k">จับคู่ได้</span><span class="v" id="hd-match">–</span></div>
-  <div class="stat"><span class="k">f1 เวลา</span><span class="v" id="hd-f1">–</span></div>
-  <div class="stat"><span class="k">f2 แปลงไม่ได้ขาย</span><span class="v" id="hd-f2">–</span></div>
-  <div class="stat"><span class="k">f3 ต้นทุน</span><span class="v" id="hd-f3">–</span></div>
-  <div class="stat"><span class="k">f4 CVaR</span><span class="v" id="hd-f4">–</span></div>
+  <div class="stat"><span class="k">เวลาขนส่งรวม <i>f1</i></span><span class="v" id="hd-f1">–</span></div>
+  <div class="stat"><span class="k">แปลงที่ยังไม่ได้ขาย <i>f2</i></span><span class="v" id="hd-f2">–</span></div>
+  <div class="stat"><span class="k">ต้นทุนรวม <i>f3</i></span><span class="v" id="hd-f3">–</span></div>
+  <div class="stat"><span class="k">ความเสี่ยงขาดส่ง <i>f4 CVaR</i></span><span class="v" id="hd-f4">–</span></div>
 </div></div>
 </header>
 
-<main class="wrap">
+<main class="wrap" id="main" tabindex="-1">
 
 <section class="view" id="v-market" role="tabpanel" aria-labelledby="tab-market">
-  <div class="note note-mut" id="m-demo" hidden>โหมดทดลอง: ข้อมูลสมาชิกเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น ลองเข้าสู่ระบบด้วยบัญชีตัวอย่างได้ที่หน้า <a href="./account.html#login">เข้าสู่ระบบ</a></div>
+  <div class="note note-mut note-slim" id="m-demo" hidden>โหมดทดลอง: ข้อมูลสมาชิกเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น ลองเข้าสู่ระบบด้วยบัญชีตัวอย่างได้ที่หน้า <a href="./account.html#login">เข้าสู่ระบบ</a></div>
   <div class="note" id="m-notice" hidden></div>
   <div class="hero">
     <div class="hero-main">
       <span class="chip-soft">รอบรับซื้อเปิดอยู่ตอนนี้</span>
-      <h1>ขายผลผลิตตรงถึงโรงงานและตลาด ไม่ต้องผ่านคนกลาง</h1>
+      <h1><span class="nobr">ขายผลผลิตตรงถึง</span><span class="nobr">โรงงานและตลาด</span> <span class="nobr">ไม่ต้องผ่านคนกลาง</span></h1>
       <p>เกษตรกรแจ้งผลผลิตที่จะเก็บได้ ผู้ซื้อแจ้งความต้องการ ระบบจับคู่ให้ตามระยะทาง ราคา และมาตรฐาน พร้อมนัดรถรับของ</p>
+      <ul class="hero-points">
+        <li>เห็นราคารับซื้อจริงของโรงงานก่อนตัดสินใจ</li>
+        <li>จับคู่กับผู้ซื้อที่อยู่ใกล้ ค่าขนส่งต่ำ</li>
+        <li>สมัครฟรี ใช้ได้ทั้งมือถือและคอมพิวเตอร์</li>
+      </ul>
       <div class="btnrow" id="m-cta">
         <button class="btn btn-lg btn-pri" type="button" data-goto="farmer">ลงขายผลผลิต</button>
         <a class="btn btn-lg btn-light" href="#m-listings">ดูผลผลิตที่พร้อมขาย</a>
       </div>
+      <p class="hero-area"><span>พื้นที่ให้บริการ</span> พิษณุโลก · สุโขทัย · อุตรดิตถ์ · พิจิตร · นครสวรรค์ · ตาก</p>
     </div>
     <div class="panel hero-side">
       <h2>ภาพรวมรอบนี้</h2>
@@ -62,11 +69,21 @@ img{max-width:100%}
     </div>
   </div>
 
+  <div class="panel steps" aria-label="ขั้นตอนการใช้งาน">
+    <div><span class="stepno">1</span><h3>แจ้งผลผลิตหรือความต้องการ</h3><p class="sub">เกษตรกรใส่พื้นที่ปลูกและวันหัวปลีออก ผู้ซื้อใส่ปริมาณและราคา</p></div>
+    <div><span class="stepno">2</span><h3>ระบบจับคู่ให้</h3><p class="sub">คัดคู่ที่ไม่ผ่านเงื่อนไขออก แล้วจัดสรรให้คุ้มทั้งต้นทุน เวลา และความเสี่ยง</p></div>
+    <div><span class="stepno">3</span><h3>ตอบรับ แล้วนัดรถ</h3><p class="sub">เกษตรกรกดยืนยัน ผู้ซื้อออกรถ และติดตามได้บนแผนที่จนรับของ</p></div>
+  </div>
+
   <section id="m-listings" class="msec">
     <div class="mhead">
       <div><h2>ผลผลิตพร้อมขาย</h2><p class="sub">เรียงตามวันเก็บเกี่ยวที่ใกล้ที่สุด กดการ์ดเพื่อดูข้อมูลแปลง</p></div>
-      <div class="chips" id="m-chips" role="group" aria-label="กรองผลผลิต"></div>
     </div>
+    <div class="filterbar">
+      <div class="chips" id="m-chips" role="group" aria-label="กรองผลผลิต"></div>
+      <label class="provpick"><span>จังหวัด</span><select id="m-prov" aria-label="กรองตามจังหวัด"></select></label>
+    </div>
+    <p class="sub" id="m-count" role="status" aria-live="polite"></p>
     <div class="grid pcards" id="m-farms"></div>
   </section>
 
@@ -75,11 +92,6 @@ img{max-width:100%}
     <div class="grid bcards" id="m-buyers"></div>
   </section>
 
-  <div class="panel steps">
-    <div><span class="stepno">1</span><h3>แจ้งผลผลิตหรือความต้องการ</h3><p class="sub">เกษตรกรใส่พื้นที่ปลูกและวันหัวปลีออก ผู้ซื้อใส่ปริมาณและราคา</p></div>
-    <div><span class="stepno">2</span><h3>ระบบจับคู่ให้</h3><p class="sub">คัดคู่ที่ไม่ผ่านเงื่อนไขออก แล้วจัดสรรให้คุ้มทั้งต้นทุน เวลา และความเสี่ยง</p></div>
-    <div><span class="stepno">3</span><h3>ตอบรับ แล้วนัดรถ</h3><p class="sub">เกษตรกรกดยืนยัน ผู้ซื้อออกรถ และติดตามได้บนแผนที่จนรับของ</p></div>
-  </div>
 </section>
 
 <section class="view" id="v-farmer" role="tabpanel" aria-labelledby="tab-farmer" hidden>
@@ -322,6 +334,11 @@ WHERE {
 </section>
 
 </main>
+<footer class="sitefoot"><div class="wrap">
+  <div><b>ตลาดจับคู่เกษตร ภาคเหนือตอนล่าง 1</b>
+  <p>ต้นแบบงานวิจัยการประยุกต์ใช้ออนโทโลยีกับฐานข้อมูลอุปสงค์และอุปทานสินค้าเกษตร กรณีศึกษากล้วยน้ำหว้ามะลิอ่อง ข้อมูลเกษตรกรและราคาในหน้านี้เป็นค่าสาธิต</p></div>
+  <nav aria-label="ลิงก์ท้ายหน้า"><a href="./account.html#register">สมัครสมาชิก</a><a href="./account.html#login">เข้าสู่ระบบ</a><a href="#m-listings">ผลผลิตพร้อมขาย</a></nav>
+</div></footer>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
