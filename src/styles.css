@@ -222,3 +222,32 @@ tr.sel td{background:var(--accent-soft)}
   .tabs{order:3;flex-basis:100%}
   .hero-main{padding:24px}
 }
+
+/* หน้าสมาชิก (account.html) */
+input[type=tel],input[type=email],input[type=password]{min-height:42px;padding:0 11px;border-radius:var(--r);border:1px solid var(--line-2);background:var(--surface);width:100%}
+input[aria-invalid="true"],select[aria-invalid="true"]{border-color:var(--crit)}
+a.tab{display:inline-flex;align-items:center;text-decoration:none}
+a.tab[aria-current="page"]{background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.acc-narrow{max-width:760px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+#v-login .acc-narrow{max-width:420px}
+.acc-form{display:flex;flex-direction:column;gap:14px}
+.acc-form fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:12px 0 0;display:flex;flex-direction:column;gap:10px;min-width:0}
+.acc-form legend{font-weight:600;font-size:.95rem;padding:0 8px 0 0}
+.err{font-size:.76rem;color:var(--crit)}
+.err:empty{display:none}
+.acc-roles{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.acc-role{display:flex;flex-direction:column;gap:4px;background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-lg);padding:14px 16px 14px 44px;position:relative;cursor:pointer}
+.acc-role input{position:absolute;left:16px;top:17px;width:18px;height:18px;accent-color:var(--accent);margin:0}
+.acc-role:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+.acc-role:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.acc-filters{display:flex;gap:8px}
+.acc-filters select{width:auto}
+.acc-audit{max-height:360px;overflow-y:auto}
+.acc-audit .kv{font-size:.8rem;align-items:baseline}
+
+/* บัญชีผู้ใช้บนแถบหัวหน้าตลาด */
+.acct{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.acct-me{display:flex;flex-direction:column;line-height:1.25;text-decoration:none;color:var(--ink);text-align:right}
+.acct-me b{font-size:.86rem;font-weight:600}
+.badge-r{left:auto;right:10px;background:var(--accent);color:var(--on-accent)}
+#demo-accounts .btn{white-space:nowrap}
