@@ -117,8 +117,11 @@ function renderAccount() {
   const v = S.viewer;
   const views = visibleViews();
   for (const view of VIEWS) $(`tab-${view}`).hidden = !views.includes(view);
-  // รันรอบจับคู่เป็นงานของแอดมิน
+  // มีหน้าเดียวก็ไม่ต้องแสดงแถบเมนู
+  $('tabs').hidden = views.length <= 1;
+  // รันรอบจับคู่และค่าเป้าหมาย f1–f4 เป็นงานของแอดมิน ผู้ใช้ทั่วไปดูสรุปในหน้าตลาดแทน
   $('run').hidden = !canSee(v, 'admin');
+  $('statband').hidden = !canSee(v, 'admin');
   const own = v.mode === 'farmer' || v.mode === 'business';
   for (const id of ['f-add', 'f-del', 'b-add', 'b-del']) $(id).hidden = own;
 
@@ -139,7 +142,6 @@ function renderAccount() {
 
   $('m-demo').hidden = backend !== 'local';
   const notice = {
-    guest: ['note-mut', 'ดูผลผลิตและผู้ซื้อได้เลย สมัครสมาชิกเพื่อลงขายผลผลิตหรือตั้งความต้องการซื้อ'],
     pending: ['note-warn', 'บัญชีของคุณรอแอดมินอนุมัติ เมื่ออนุมัติแล้วรายการของคุณจะขึ้นในตลาดและเข้ารอบจับคู่'],
     farmer: ['note-ok', 'แปลงของคุณอยู่ในตลาดแล้ว กดที่การ์ดที่มีป้าย "ของคุณ" หรือแท็บเกษตรกร เพื่อแจ้งวันหัวปลีออกและราคา'],
     business: ['note-ok', 'ความต้องการซื้อของคุณอยู่ในตลาดแล้ว ดูแผนจัดซื้อได้ที่แท็บผู้ซื้อ']
@@ -210,6 +212,7 @@ const CHIPS = [
   ['gap', 'เฉพาะ GAP', f => Boolean(f.gap)]
 ];
 let marketChip = 'all';
+let marketProv = 'all';
 
 /** ไอคอนใบไม้ แสดงเมื่อไม่มีภาพตัวอย่างหรือโหลดภาพไม่ได้ (ภาพจะทับไอคอนนี้) */
 const LEAF = '<svg class="pleaf" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" ' +
@@ -234,11 +237,19 @@ function renderMarket() {
     `<button type="button" class="chip" data-chip="${esc(id)}" aria-pressed="${id === marketChip}">${esc(label)}</button>`
   ).join('');
 
-  const test = (CHIPS.find(c => c[0] === marketChip) ?? CHIPS[0])[2];
+  const provs = [...new Set(S.farms.map(f => f.province))].sort((a, b) => a.localeCompare(b, 'th'));
+  if (marketProv !== 'all' && !provs.includes(marketProv)) marketProv = 'all';
+  $('m-prov').innerHTML = options([['all', 'ทุกจังหวัด'], ...provs.map(p => [p, p])], marketProv);
+
+  const chipTest = (CHIPS.find(c => c[0] === marketChip) ?? CHIPS[0])[2];
+  const test = f => chipTest(f) && (marketProv === 'all' || f.province === marketProv);
   const soldOf = id => plan ? plan.alloc.filter(a => a.f.id === id).reduce((t, a) => t + a.q, 0) : 0;
   const farms = S.farms.filter(test)
     .map(f => ({ f, h: harvestDate(f), sold: soldOf(f.id) }))
     .sort((a, b) => a.h - b.h);
+  const tons = farms.reduce((t, x) => t + supplyTons(x.f), 0);
+  $('m-count').textContent = farms.length
+    ? `พบ ${fmt(farms.length)} แปลง รวมประมาณ ${fmt(tons, 1)} ตัน` : '';
 
   $('m-farms').innerHTML = farms.length
     ? farms.map(({ f, h, sold }) =>
@@ -252,12 +263,12 @@ function renderMarket() {
       `<span class="pbody"><span class="sub">${esc(prodOf(f).name)}</span>` +
       `<b class="pname">${esc(f.name)}</b>` +
       `<span class="sub">${esc(`${f.district} จ.${f.province}`)}</span>` +
-      `<span class="prow"><span><b class="price">${fmt(f.ask, 2)}</b> <span class="sub">บ./กก.</span></span>` +
-      `<span class="sub">ประมาณ ${fmt(supplyTons(f), 1)} ตัน</span></span>` +
+      `<span class="prow"><span class="pask"><span class="sub">ราคาที่ขอ</span><span><b class="price">${fmt(f.ask, 2)}</b> <span class="sub">บ./กก.</span></span></span>` +
+      `<span class="pqty"><span class="sub">ปริมาณ</span><b>~${fmt(supplyTons(f), 1)} ตัน</b></span></span>` +
       `<span class="tags"><span class="pill p-warn">เก็บได้ ${esc(thDateFull(h))}</span>` +
       (sold > 0 ? `<span class="pill p-ok">จับคู่แล้ว ${fmt(sold, 1)} ตัน</span>` : '') +
       `</span></span></button>`).join('')
-    : '<p class="sub">ไม่มีผลผลิตที่ตรงกับตัวกรองนี้</p>';
+    : '<p class="empty">ไม่มีผลผลิตที่ตรงกับตัวกรองนี้ ลองเลือก "ทั้งหมด" หรือ "ทุกจังหวัด"</p>';
 
   $('m-buyers').innerHTML = S.buyers.map(b => {
     const got = plan ? plan.alloc.filter(a => a.b.id === b.id).reduce((t, a) => t + a.q, 0) : 0;
@@ -777,6 +788,7 @@ function bindTabs() {
 }
 
 function bindMarket() {
+  on('m-prov', 'change', e => { marketProv = e.target.value; renderMarket(); });
   $('v-market').addEventListener('click', e => {
     const t = e.target instanceof Element ? e.target : null;
     if (!t) return;
