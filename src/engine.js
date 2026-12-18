@@ -366,3 +366,32 @@ export function solve(S) {
     ms: Math.max(1, Date.now() - t0)
   };
 }
+
+/* ---------- แผนแนะนำ ---------- */
+
+/** ทางเลือกที่แนะนำให้ผู้ซื้อ เรียงตามลำดับที่แสดง แต่ละแบบชี้ไปที่แผนเดียวบน Pareto front */
+export const PLAN_KINDS = [
+  { kind: 'balanced', key: null },
+  { kind: 'cheap', key: 'f3' },
+  { kind: 'fast', key: 'f1' },
+  { kind: 'safe', key: 'f4' }
+];
+
+/**
+ * สรุป Pareto front เป็นแผนแนะนำไม่เกินสี่แผน แผนสมดุลคือแผนที่ TOPSIS ให้คะแนนสูงสุด
+ * ส่วนแผนอื่นคือแผนที่ดีที่สุดในวัตถุประสงค์เดียว ถ้าหลายแบบได้แผนเดียวกันจะรวมเป็นการ์ดเดียว
+ * @returns {{ i: number, kinds: string[] }[]}
+ */
+export function recommendPlans(result) {
+  const F = result?.front ?? [];
+  if (!F.length) return [];
+  const argmin = key => F.reduce((bi, p, i) => (p[key] < F[bi][key] - 1e-9 ? i : bi), 0);
+  const out = [];
+  for (const { kind, key } of PLAN_KINDS) {
+    const i = key ? argmin(key) : result.best;
+    const hit = out.find(o => o.i === i);
+    if (hit) hit.kinds.push(kind);
+    else out.push({ i, kinds: [kind] });
+  }
+  return out;
+}
