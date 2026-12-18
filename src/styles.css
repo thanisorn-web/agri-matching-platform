@@ -408,3 +408,4 @@ main:focus{outline:none}
   .pm-bar,.pm .cmp{grid-column:1/-1}
   .pm .cmp:empty,.pm .cmp[aria-hidden]{display:none}
 }
+.appver{font-variant-numeric:tabular-nums;font-size:.76rem;color:var(--ink-3);margin-top:10px}

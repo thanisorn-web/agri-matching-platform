@@ -7,12 +7,34 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="./src/styles.css">
+<link rel="stylesheet" href="./src/styles.css?v=0.2.0">
 <style>
 :root{color-scheme:light}
 body{margin:0}
 [hidden]{display:none!important}
 </style>
+<script type="importmap">
+{
+  "imports": {
+    "./src/account.js": "./src/account.js?v=0.2.0",
+    "./src/cloud.js": "./src/cloud.js?v=0.2.0",
+    "./src/data.js": "./src/data.js?v=0.2.0",
+    "./src/engine.js": "./src/engine.js?v=0.2.0",
+    "./src/format.js": "./src/format.js?v=0.2.0",
+    "./src/io.js": "./src/io.js?v=0.2.0",
+    "./src/local-backend.js": "./src/local-backend.js?v=0.2.0",
+    "./src/main.js": "./src/main.js?v=0.2.0",
+    "./src/market-shape.js": "./src/market-shape.js?v=0.2.0",
+    "./src/members.js": "./src/members.js?v=0.2.0",
+    "./src/register.js": "./src/register.js?v=0.2.0",
+    "./src/shipment.js": "./src/shipment.js?v=0.2.0",
+    "./src/state.js": "./src/state.js?v=0.2.0",
+    "./src/store.js": "./src/store.js?v=0.2.0",
+    "./src/terrain-map.js": "./src/terrain-map.js?v=0.2.0",
+    "./src/ui.js": "./src/ui.js?v=0.2.0"
+  }
+}
+</script>
 </head>
 <body>
 <header class="topband"><div class="wrap topbar">
@@ -214,7 +236,8 @@ body{margin:0}
   </div>
 </section>
 </main>
+<footer class="sitefoot"><div class="wrap"><p class="appver" title="เลขรุ่นและวันที่อัปเดตล่าสุด">รุ่น 0.2.0 · อัปเดต 19 ธ.ค. 2569</p></div></footer>
 
-<script type="module" src="./src/account.js"></script>
+<script type="module" src="./src/account.js?v=0.2.0"></script>
 </body>
 </html>
