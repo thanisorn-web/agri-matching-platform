@@ -8,6 +8,8 @@
   --warn:#7E4A06; --warn-soft:#F7E6C8; --crit:#8E2F2B; --crit-soft:#F6DFDC;
   --sans:'IBM Plex Sans Thai','Noto Sans Thai',system-ui,sans-serif;
   --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --relief-0:#E4EDD6; --relief-1:#D3E3C1; --relief-2:#E9E0BC; --relief-3:#D6C4A0; --relief-4:#B9A88C;
+  --relief-shadow:#4A4F3E; --relief-light:#FFFFFF;
   --r:10px; --r-lg:16px;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
@@ -17,6 +19,8 @@
   --accent:#78C07C; --accent-ink:#9FD6A1; --accent-soft:#1F2C1C; --on-accent:#11150E;
   --hero:#1F2C1C; --hero-ink:#CFE8CF; --tint-1:#232B1C; --tint-2:#2B2918; --tint-ink:#A4AB98;
   --warn:#DDA451; --warn-soft:#2E2412; --crit:#E2847C; --crit-soft:#2E1B19;
+  --relief-0:#1C2417; --relief-1:#222C1B; --relief-2:#2C2C1C; --relief-3:#38321F; --relief-4:#4A4230;
+  --relief-shadow:#000000; --relief-light:#5A6050;
   color-scheme:dark;
 }}
 :root[data-theme="dark"]{
@@ -26,6 +30,8 @@
   --accent:#78C07C; --accent-ink:#9FD6A1; --accent-soft:#1F2C1C; --on-accent:#11150E;
   --hero:#1F2C1C; --hero-ink:#CFE8CF; --tint-1:#232B1C; --tint-2:#2B2918; --tint-ink:#A4AB98;
   --warn:#DDA451; --warn-soft:#2E2412; --crit:#E2847C; --crit-soft:#2E1B19;
+  --relief-0:#1C2417; --relief-1:#222C1B; --relief-2:#2C2C1C; --relief-3:#38321F; --relief-4:#4A4230;
+  --relief-shadow:#000000; --relief-light:#5A6050;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -205,6 +211,36 @@ pre{margin:0;background:var(--sunk);border-radius:var(--r);padding:11px 12px;ove
 /* แผนที่ติดตามการขนส่ง */
 .mapbox{background:var(--sunk);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .mapbox svg{display:block;width:100%;height:auto}
+.mapbox [hidden]{display:none}
+.terrain{height:clamp(320px,52vw,480px);background:var(--sunk);font-family:var(--sans)}
+.terrain .maplibregl-ctrl-attrib{font-size:.68rem}
+.terrain .maplibregl-ctrl-group,.terrain .maplibregl-ctrl-attrib.maplibregl-compact{background:var(--surface);box-shadow:0 0 0 1px var(--line)}
+.terrain .maplibregl-ctrl-group button+button{border-top-color:var(--line)}
+.terrain .maplibregl-ctrl-attrib,.terrain .maplibregl-ctrl-scale{background:color-mix(in srgb,var(--surface) 80%,transparent);color:var(--ink-2)}
+.terrain .maplibregl-ctrl-attrib *{color:var(--ink-2)}
+.terrain .maplibregl-ctrl-scale{border-color:var(--ink-2)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .terrain .maplibregl-ctrl button .maplibregl-ctrl-icon{filter:invert(1) hue-rotate(180deg)}}
+:root[data-theme="dark"] .terrain .maplibregl-ctrl button .maplibregl-ctrl-icon{filter:invert(1) hue-rotate(180deg)}
+@media (max-width:560px){ .tm-farm span{max-width:110px;font-size:.72rem} .tm-prov{display:none} }
+.tm-prov{font-size:.72rem;color:var(--ink-3);letter-spacing:.02em;pointer-events:none;text-shadow:0 0 3px var(--sunk),0 0 3px var(--sunk)}
+.tm-farm,.tm-buyer{position:relative;cursor:pointer}
+.tm-farm i{display:block;width:14px;height:14px;border-radius:50%;background:var(--surface);border:3px solid var(--ink-3);box-shadow:0 1px 3px rgb(0 0 0/.3)}
+.tm-farm.tm-ready i{border-color:var(--ink-2)}
+.tm-farm.tm-transit i{border-color:var(--warn)}
+.tm-farm.tm-delivered i{border-color:var(--accent)}
+.tm-farm.tm-problem i{border-color:var(--crit)}
+.tm-farm.sel i{width:20px;height:20px;border-width:4px}
+.tm-farm span,.tm-buyer span{position:absolute;top:50%;left:calc(100% + 6px);transform:translateY(-50%);white-space:nowrap;font-size:.78rem;color:var(--ink);
+  background:color-mix(in srgb,var(--surface) 88%,transparent);padding:1px 7px;border-radius:6px;box-shadow:0 1px 2px rgb(0 0 0/.15);max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.tm-farm.flip span{left:auto;right:calc(100% + 6px)}
+.tm-farm.sel span{font-weight:600}
+.tm-farm:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:50%}
+.tm-buyer i{display:block;width:20px;height:20px;border-radius:4px;background:var(--accent);border:2px solid var(--surface);box-shadow:0 1px 4px rgb(0 0 0/.35)}
+.tm-buyer span{left:50%;top:calc(100% + 4px);transform:translateX(-50%);font-weight:600;color:var(--accent-ink)}
+.tm-truck{cursor:pointer;filter:drop-shadow(0 1px 2px rgb(0 0 0/.4))}
+.tm-truck svg{display:block;fill:var(--ink)}
+.tm-truck svg rect:first-child{fill:var(--warn)}
+.tm-truck svg .w{fill:var(--surface)}
 .ln{display:inline-block;width:22px;height:0;border-top:3px solid var(--ink-3);margin-right:6px;vertical-align:middle}
 .ln-planned{border-top-style:dotted;border-color:var(--ink-3)}
 .ln-ready{border-top-style:dashed;border-color:var(--ink-2)}

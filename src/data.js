@@ -34,6 +34,14 @@ export function latLonToXY(lat, lon) {
   };
 }
 
+/** แปลงพิกัดบนระนาบ (กม.) กลับเป็นละติจูดลองจิจูด ใช้กับแผนที่จริงเมื่อแปลงหรือผู้ซื้อไม่มีพิกัด GPS */
+export function xyToLatLon(x, y) {
+  return {
+    lat: Math.round((GEO_ORIGIN.lat + y / GEO_ORIGIN.kmPerLat) * 1e5) / 1e5,
+    lon: Math.round((GEO_ORIGIN.lon + x / GEO_ORIGIN.kmPerLon) * 1e5) / 1e5
+  };
+}
+
 /** รหัสกฎคัดกรอง ต้องตรงกับ docs/model.md */
 export const RULES = {
   R0:  'เกษตรกรปฏิเสธข้อเสนอนี้',
