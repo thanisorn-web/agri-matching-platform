@@ -18,7 +18,7 @@ import { currentPlan, currentPlanIndex, selectedFarm, selectedBuyer } from './st
 import { canSee, ownsFarm, ownsBuyer, mergeMembers, callApi, backend } from './members.js';
 import { ROLES, ACCOUNT_STATUS } from './register.js';
 import {
-  solve, topsis, prodOf, harvestDate, supplyTons, tripCost, seedPassProbability, windowStart
+  solve, topsis, recommendPlans, prodOf, harvestDate, supplyTons, tripCost, seedPassProbability, windowStart
 } from './engine.js';
 
 const $ = id => document.getElementById(id);
@@ -411,7 +411,7 @@ function renderBuyer() {
   renderPlanPicker();
 
   $('b-plantag').textContent =
-    `แผนที่ ${currentPlanIndex(S) + 1} จาก ${S.result.front.length} แผนบน Pareto front`;
+    `คัดมาจาก ${S.result.front.length} ทางเลือก · แถบยิ่งยาวยิ่งดี · ตัวเลขเทียบกับแผนสมดุล`;
 
   $('b-plan').innerHTML = rows.length
     ? '<thead><tr><th>ผู้ขาย</th><th class="r">ตัน</th><th class="r">ราคา ณ สวน</th>' +
@@ -464,31 +464,87 @@ function renderBuyer() {
     kv('f4 CVaR ขาดส่ง', `${fmt(plan.f4, 1)} ตัน`) +
     kv('คะแนน TOPSIS', `${fmt(S.result.scores[currentPlanIndex(S)] * 100, 1)}%`);
 
-  drawParetoChart();
   renderShipping();
 }
 
 /* ---------- การ์ดเลือกแผน ---------- */
 
-/** สรุปแผนบน Pareto front เป็นสามทางเลือกที่อ่านง่าย ต้นทุนต่ำสุด แผนที่ TOPSIS แนะนำ และเวลาสั้นสุด */
+const PLAN_INFO = {
+  balanced: { name: 'สมดุล', desc: 'ดีที่สุดเมื่อชั่งทุกด้านตามน้ำหนักความสำคัญที่ตั้งไว้' },
+  cheap:    { name: 'ประหยัดที่สุด', desc: 'ต้นทุนรวมต่ำที่สุด แลกกับเวลาขนส่งที่นานขึ้น' },
+  fast:     { name: 'เร็วที่สุด', desc: 'เวลาขนส่งรวมสั้นที่สุด ผลผลิตถึงโรงงานสดกว่า' },
+  safe:     { name: 'เสี่ยงน้อยที่สุด', desc: 'โอกาสขาดส่งต่ำที่สุดเมื่อผลผลิตออกน้อยกว่าคาด' }
+};
+const PLAN_ICON = {
+  balanced: '<path d="M12 4v16M5 8h14M5 8l-3 6a3 3 0 0 0 6 0zM19 8l-3 6a3 3 0 0 0 6 0zM8 20h8"/>',
+  cheap:    '<circle cx="12" cy="12" r="8"/><path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.4 0-2.5.8-2.5 2s1.1 1.6 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6.5V8M12 16v1.5"/>',
+  fast:     '<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',
+  safe:     '<path d="M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/>'
+};
+const planIcon = kind =>
+  `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" ` +
+  `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PLAN_ICON[kind]}</svg>`;
+
+/** ตัววัดสามด้านบนการ์ดแผน ค่าน้อยดีกว่าทุกตัว */
+const PLAN_METRICS = [
+  { key: 'f3', label: 'ต้นทุนรวม', val: v => `${fmt(v)} บาท`, diff: d => `${fmt(Math.abs(d))} บาท`, better: 'ถูกกว่า', worse: 'แพงกว่า', eps: 1 },
+  { key: 'f1', label: 'เวลาขนส่งรวม', val: v => `${fmt(v, 1)} ชม.`, diff: d => `${fmt(Math.abs(d), 1)} ชม.`, better: 'เร็วกว่า', worse: 'ช้ากว่า', eps: 0.05 },
+  { key: 'f4', label: 'เสี่ยงขาดส่ง', val: v => `${fmt(v, 1)} ตัน`, diff: d => `${fmt(Math.abs(d), 1)} ตัน`, better: 'น้อยกว่า', worse: 'มากกว่า', eps: 0.05 }
+];
+
+/** การ์ดแผนแนะนำ แผนสมดุลขึ้นก่อน ทุกตัวเลขของแผนอื่นเทียบกับแผนสมดุล */
 function renderPlanPicker() {
   const F = S.result?.front ?? [];
-  if (!F.length) { $('b-plans').innerHTML = ''; return; }
-  const argmin = key => F.reduce((bi, p, i) => (p[key] < F[bi][key] ? i : bi), 0);
+  if (!F.length) { $('b-plans').innerHTML = ''; $('b-allplans').innerHTML = ''; return; }
   const cur = currentPlanIndex(S);
-  const picks = [
-    { i: argmin('f3'), name: 'ประหยัดที่สุด', desc: 'ต้นทุนรวมต่ำที่สุด แม้ใช้เวลาขนส่งนานกว่า' },
-    { i: S.result.best, name: 'สมดุล', desc: 'แผนที่ดีที่สุดตามน้ำหนักความสำคัญที่ตั้งไว้', rec: true },
-    { i: argmin('f1'), name: 'เร็วที่สุด', desc: 'เวลาขนส่งรวมสั้นที่สุด ผลผลิตสดกว่า' }
-  ];
-  $('b-plans').innerHTML = picks.map(p => {
-    const plan = F[p.i];
-    return `<button type="button" class="plan" data-plan="${p.i}" aria-pressed="${p.i === cur}">` +
-      `<span class="plan-h"><b>${esc(p.name)}</b>${p.rec ? '<span class="pill p-ok">แนะนำ</span>' : ''}</span>` +
-      `<span class="sub">${esc(p.desc)}</span>` +
-      `<span class="plan-n"><span><span class="sub">ต้นทุนรวม</span><b>${fmt(plan.f3)} บาท</b></span>` +
-      `<span><span class="sub">เวลาขนส่งรวม</span><b>${fmt(plan.f1, 1)} ชม.</b></span></span></button>`;
+  const base = F[S.result.best];
+  const range = Object.fromEntries(PLAN_METRICS.map(m => {
+    const vs = F.map(p => p[m.key]);
+    return [m.key, [Math.min(...vs), Math.max(...vs)]];
+  }));
+  // แถบยาวคือดี วัดจากตำแหน่งของแผนระหว่างค่าดีที่สุดกับแย่ที่สุดบน front
+  const good = (key, v) => {
+    const [lo, hi] = range[key];
+    return hi - lo < 1e-9 ? 1 : 1 - (v - lo) / (hi - lo);
+  };
+
+  $('b-plans').innerHTML = recommendPlans(S.result).map(({ i, kinds }) => {
+    const plan = F[i];
+    const main = kinds[0];
+    const isRec = kinds.includes('balanced');
+    const on = i === cur;
+    const also = kinds.slice(1).map(k => `<span class="pill p-mut">${esc(PLAN_INFO[k].name)}ด้วย</span>`).join('');
+    const metrics = PLAN_METRICS.map(m => {
+      const d = plan[m.key] - base[m.key];
+      const cmp = isRec ? '<span class="cmp" aria-hidden="true">&nbsp;</span>'
+        : Math.abs(d) < m.eps ? '<span class="cmp down">เท่ากับแผนสมดุล</span>'
+        : `<span class="cmp ${d < 0 ? 'up' : 'down'}">${d < 0 ? m.better : m.worse} ${m.diff(d)}</span>`;
+      return `<span class="pm"><span class="pm-l">${esc(m.label)}</span><b class="num">${m.val(plan[m.key])}</b>` +
+        `<span class="pm-bar" aria-hidden="true"><i style="width:${Math.round(12 + good(m.key, plan[m.key]) * 88)}%"></i></span>${cmp}</span>`;
+    }).join('');
+    return `<button type="button" class="plan plan-${main}" data-plan="${i}" aria-pressed="${on}">` +
+      `<span class="plan-h"><span class="plan-ic">${planIcon(main)}</span><b>${esc(PLAN_INFO[main].name)}</b>` +
+      `${isRec ? '<span class="pill p-ok">แนะนำ</span>' : ''}</span>` +
+      `<span class="plan-d">${esc(PLAN_INFO[main].desc)}</span>` +
+      (also ? `<span class="plan-also">${also}</span>` : '') +
+      `<span class="plan-m">${metrics}</span>` +
+      `<span class="plan-cta">${on ? '✓ ใช้แผนนี้อยู่' : 'เลือกแผนนี้'}</span></button>`;
   }).join('');
+
+  // รายการทุกแผนบน front สำหรับคนที่อยากเลือกเอง เรียงจากคะแนนรวมสูงไปต่ำ
+  const scores = S.result.scores;
+  const order = F.map((_, i) => i).sort((a, c) => scores[c] - scores[a]);
+  $('b-allsum').textContent = `ดูทางเลือกทั้งหมด ${F.length} แผน`;
+  $('b-allplans').innerHTML =
+    '<thead><tr><th>อันดับ</th><th class="r">ต้นทุนรวม (บาท)</th><th class="r">เวลาขนส่ง (ชม.)</th>' +
+    '<th class="r">เสี่ยงขาดส่ง (ตัน)</th><th class="r">คะแนนรวม</th><th></th></tr></thead><tbody>' +
+    order.map((i, rank) => {
+      const p = F[i];
+      return `<tr data-plan="${i}"${i === cur ? ' class="sel"' : ''}><td class="num">${rank + 1}</td>` +
+        `<td class="r num">${fmt(p.f3)}</td><td class="r num">${fmt(p.f1, 1)}</td>` +
+        `<td class="r num">${fmt(p.f4, 1)}</td><td class="r num">${fmt(scores[i] * 100)}%</td>` +
+        `<td class="r">${i === cur ? '<span class="pill p-ok">ใช้อยู่</span>' : '<button type="button" class="btn btn-sm">เลือก</button>'}</td></tr>`;
+    }).join('') + '</tbody>';
 }
 
 /* ---------- ติดตามการขนส่ง ---------- */
@@ -631,49 +687,6 @@ function drawShipSchematic(b, ships) {
 
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.innerHTML = prov + routes + farms + buyer + trucks + scale;
-}
-
-function drawParetoChart() {
-  const svg = $('b-chart');
-  if (!S.result?.front.length) return;
-
-  const F = S.result.front;
-  const cur = currentPlanIndex(S);
-  const L = 56, R = 18, T = 14, B = 40, W = 480, H = 268;
-
-  const xs = F.map(p => p.f1);
-  const ys = F.map(p => p.f3);
-  const rs = F.map(p => p.f4);
-  const x0 = Math.min(...xs);
-  const x1 = Math.max(...xs) > x0 ? Math.max(...xs) : x0 + 1;
-  const y0 = Math.min(...ys);
-  const y1 = Math.max(...ys) > y0 ? Math.max(...ys) : y0 + 1;
-  const r0 = Math.min(...rs), r1 = Math.max(...rs);
-
-  const X = v => L + ((v - x0) / (x1 - x0)) * (W - L - R);
-  const Y = v => H - B - ((v - y0) / (y1 - y0)) * (H - T - B);
-
-  const axis = `
-    <line x1="${L}" y1="${T}" x2="${L}" y2="${H - B}" stroke="var(--line-2)" stroke-width="1"/>
-    <line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="var(--line-2)" stroke-width="1"/>
-    <text x="${L}" y="${H - 20}" font-size="11" fill="var(--ink-3)" font-family="var(--mono)">${fmt(x0, 1)}</text>
-    <text x="${W - R}" y="${H - 20}" font-size="11" text-anchor="end" fill="var(--ink-3)" font-family="var(--mono)">${fmt(x1, 1)}</text>
-    <text x="${W / 2}" y="${H - 6}" font-size="11" text-anchor="middle" fill="var(--ink-3)">เวลาขนส่งรวม (ชม.)</text>
-    <text x="${L - 6}" y="${T + 10}" font-size="11" text-anchor="end" fill="var(--ink-3)" font-family="var(--mono)">${fmt(y1 / 1000)}k</text>
-    <text x="${L - 6}" y="${H - B}" font-size="11" text-anchor="end" fill="var(--ink-3)" font-family="var(--mono)">${fmt(y0 / 1000)}k</text>
-    <text x="8" y="${T + 10}" font-size="11" fill="var(--ink-3)">ต้นทุน</text>`;
-
-  const dots = F.map((p, i) => {
-    const radius = r1 - r0 < 1e-6 ? 6 : 4 + ((p.f4 - r0) / (r1 - r0)) * 6;
-    const on = i === cur;
-    return `<circle data-i="${i}" cx="${X(p.f1).toFixed(1)}" cy="${Y(p.f3).toFixed(1)}" ` +
-      `r="${radius.toFixed(1)}" fill="${on ? 'var(--accent)' : 'var(--surface)'}" ` +
-      `stroke="${on ? 'var(--accent)' : 'var(--line-2)'}" stroke-width="${on ? 2 : 1.2}" ` +
-      `style="cursor:pointer"><title>แผนที่ ${i + 1} · เวลา ${fmt(p.f1, 1)} ชม. · ` +
-      `ต้นทุน ${fmt(p.f3)} บาท · CVaR ${fmt(p.f4, 1)} ตัน</title></circle>`;
-  }).join('');
-
-  svg.innerHTML = axis + dots;
 }
 
 /* ---------- หน้าแอดมิน ---------- */
@@ -1093,10 +1106,10 @@ function bindBuyer() {
     renderAll();
   });
 
-  on('b-chart', 'click', e => {
-    const i = e.target instanceof Element ? e.target.getAttribute('data-i') : null;
-    if (i === null) return;
-    S.planSel = parseInt(i, 10);
+  on('b-allplans', 'click', e => {
+    const row = e.target instanceof Element ? e.target.closest('[data-plan]') : null;
+    if (!row) return;
+    S.planSel = parseInt(row.getAttribute('data-plan'), 10);
     renderAll();
   });
 }

@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { initialState } from '../src/state.js';
 import {
   screen, solve, dominates, simplexGrid, supplyTons,
-  harvestDate, seedPassProbability, landedCost, allocate, evaluate, deliveryWindow
+  harvestDate, seedPassProbability, landedCost, allocate, evaluate, deliveryWindow, recommendPlans
 } from '../src/engine.js';
 import { makeFarms, makeBuyers } from '../src/data.js';
 import { farmsFromCsv, parseDate, restoreJson, backupJson, farmCsvTemplate } from '../src/io.js';
@@ -273,4 +273,30 @@ test('สำรองแล้วกู้คืนได้ข้อมูล�
   assert.deepEqual(d.accepted, S.accepted);
   assert.throws(() => restoreJson('{"farms":[]}'), /แปลง/);
   assert.throws(() => restoreJson('ไม่ใช่ json'), /JSON/);
+});
+
+test('recommendPlans ให้แผนสมดุลก่อน และรวมแบบที่ชี้แผนเดียวกัน', () => {
+  const front = [
+    { f1: 10, f2: 0, f3: 300, f4: 5 },
+    { f1: 20, f2: 0, f3: 200, f4: 5 },
+    { f1: 30, f2: 0, f3: 100, f4: 1 }
+  ];
+  const recs = recommendPlans({ front, best: 1 });
+  assert.deepEqual(recs, [
+    { i: 1, kinds: ['balanced'] },
+    { i: 2, kinds: ['cheap', 'safe'] },
+    { i: 0, kinds: ['fast'] }
+  ]);
+  assert.deepEqual(recommendPlans({ front: [], best: 0 }), []);
+});
+
+test('recommendPlans ทุกแผนที่แนะนำอยู่บน front ของ solve จริง', () => {
+  const S = initialState();
+  const result = solve(S);
+  const recs = recommendPlans(result);
+  assert.ok(recs.length >= 1 && recs.length <= 4);
+  assert.equal(recs[0].i, result.best);
+  for (const r of recs) assert.ok(r.i >= 0 && r.i < result.front.length);
+  const kinds = recs.flatMap(r => r.kinds).sort();
+  assert.deepEqual(kinds, ['balanced', 'cheap', 'fast', 'safe']);
 });
