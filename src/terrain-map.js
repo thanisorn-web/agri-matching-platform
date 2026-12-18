@@ -84,12 +84,29 @@ export function truckPlacement(farm, buyer, s) {
   };
 }
 
-/** ไอคอนรถบรรทุกมองด้านข้าง หันหน้าไปทางขวา */
-export const TRUCK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' +
-  '<path d="M1.5 5.5h12v10h-12z"/><path d="M13.5 8.5h4.6l3.9 4v3h-8.5z"/>' +
-  '<path class="w" d="M15 10h2.7l2.3 2.4h-5z"/>' +
-  '<circle cx="6" cy="17" r="2.4"/><circle cx="17.5" cy="17" r="2.4"/>' +
-  '<circle class="w" cx="6" cy="17" r="0.9"/><circle class="w" cx="17.5" cy="17" r="0.9"/></svg>';
+/**
+ * รถบรรทุกแบบสามมิติ (มุมมองเฉียง) หันหน้าไปทางขวา เงาแต่ละด้านคิดจากสี --tc ของ marker
+ * ตำแหน่งรถอยู่ที่กลางเงาใต้ล้อ (ด้านล่างของภาพ)
+ */
+export const TRUCK_SVG = '<svg class="t3d" viewBox="0 0 50 36" width="50" height="36" aria-hidden="true">' +
+  '<ellipse class="sh" cx="25" cy="31.5" rx="21" ry="3.2"/>' +
+  // กระบะบรรทุก ด้านบน ด้านข้าง และด้านท้ายที่ติดหัวรถ
+  '<path class="top" d="M4 12h24l6-6H10z"/>' +
+  '<path class="side" d="M4 12h24v14H4z"/>' +
+  '<path class="dark" d="M28 12l6-6v14l-6 6z"/>' +
+  '<path class="line" d="M10 15v8M16 15v8M22 15v8"/>' +
+  // หัวรถ หลังคา กระจกหน้า และหน้ารถ
+  '<path class="top" d="M29 15h7l6-6h-7z"/>' +
+  '<path class="side" d="M29 15h7l4 4v7H29z"/>' +
+  '<path class="glass" d="M31 16.5h4.2l2.6 2.6H31z"/>' +
+  '<path class="glass" d="M36 15l6-6 4 4-6 6z"/>' +
+  '<path class="dark" d="M40 19l6-6v7l-6 6z"/>' +
+  '<path class="lamp" d="M42.5 21.2l2.5-2.5v1.6l-2.5 2.5z"/>' +
+  // ล้อ
+  '<ellipse class="wheel" cx="10" cy="27" rx="3.4" ry="3.4"/><ellipse class="hub" cx="10" cy="27" rx="1.3" ry="1.3"/>' +
+  '<ellipse class="wheel" cx="21" cy="27" rx="3.4" ry="3.4"/><ellipse class="hub" cx="21" cy="27" rx="1.3" ry="1.3"/>' +
+  '<ellipse class="wheel" cx="35" cy="27" rx="3.4" ry="3.4"/><ellipse class="hub" cx="35" cy="27" rx="1.3" ry="1.3"/>' +
+  '</svg>';
 
 /** เส้นทางทั้งหมดเป็น GeoJSON ships = [{ r, s }] จาก shipmentOf */
 export function shipGeoJSON(b, ships, sel = null) {
@@ -302,10 +319,10 @@ export function createTerrainMap(container, { onFail } = {}) {
       const where = s.status === 'transit' ? `วิ่งไปแล้ว ${pct} ของเส้นทาง` : t.parked ? 'จอดอยู่ที่แปลง' : `หยุดที่ ${pct} ของเส้นทาง`;
       // รถที่รอออกรถเป็นไอคอนเล็กไม่มีป้าย ส่วนรถที่วิ่งอยู่หรือมีปัญหาอยู่บนสุดเสมอ ไม่ให้ถูกบัง
       const truck = el(`tm-truck tm-${s.status}${t.west ? ' west' : ''}${s.key === sel ? ' sel' : ''}`,
-        `<b>${TRUCK_SVG}</b>${s.status === 'ready' ? '' : `<span>${esc(text)}</span>`}`,
+        `${TRUCK_SVG}${s.status === 'ready' ? '' : `<span>${esc(text)}</span>`}`,
         { 'data-ship': s.key, title: `รถของ ${r.f.name} เที่ยวที่ ${s.done + 1}/${s.trips} · ${where}` });
       // จอดที่แปลงให้ลอยเหนือหมุดแปลง ไม่บังกัน ส่วนรถบนถนนให้ปลายหมุดชี้ที่ตำแหน่งรถพอดี
-      add(truck, t.at, { anchor: 'bottom', offset: t.parked ? [0, -8] : [0, 0] });
+      add(truck, t.at, { anchor: 'bottom', offset: t.parked ? [0, -6] : [0, 0] });
       truck.style.zIndex = s.status === 'transit' ? 3 : s.status === 'problem' ? 2 : 1;
     }
 
