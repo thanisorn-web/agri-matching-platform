@@ -67,6 +67,47 @@ export function truckLngLat(farm, buyer, progress) {
   return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
 }
 
+/**
+ * ตำแหน่งและท่าทางของรถหนึ่งคัน หรือ null ถ้ายังไม่มีรถ (รอเกษตรกรยืนยัน หรือส่งครบแล้ว)
+ *   ready    จอดรอที่แปลง
+ *   transit  อยู่บนเส้นทางตามสัดส่วนเวลาที่วิ่งไปแล้ว
+ *   problem  หยุดอยู่ที่จุดล่าสุด (ถ้ายังไม่ออกรถก็อยู่ที่แปลง)
+ * west = true เมื่อรถวิ่งไปทางตะวันตก ใช้กลับด้านไอคอนให้หันหน้าไปทางปลายทาง
+ */
+export function truckPlacement(farm, buyer, s) {
+  if (!['ready', 'transit', 'problem'].includes(s.status)) return null;
+  const progress = s.status === 'ready' ? 0 : s.progress ?? 0;
+  return {
+    at: truckLngLat(farm, buyer, progress),
+    parked: progress === 0,
+    west: lngLatOf(buyer)[0] < lngLatOf(farm)[0]
+  };
+}
+
+/**
+ * รถบรรทุกแบบสามมิติ (มุมมองเฉียง) หันหน้าไปทางขวา เงาแต่ละด้านคิดจากสี --tc ของ marker
+ * ตำแหน่งรถอยู่ที่กลางเงาใต้ล้อ (ด้านล่างของภาพ)
+ */
+export const TRUCK_SVG = '<svg class="t3d" viewBox="0 0 50 36" width="50" height="36" aria-hidden="true">' +
+  '<ellipse class="sh" cx="25" cy="31.5" rx="21" ry="3.2"/>' +
+  // กระบะบรรทุก ด้านบน ด้านข้าง และด้านท้ายที่ติดหัวรถ
+  '<path class="top" d="M4 12h24l6-6H10z"/>' +
+  '<path class="side" d="M4 12h24v14H4z"/>' +
+  '<path class="dark" d="M28 12l6-6v14l-6 6z"/>' +
+  '<path class="line" d="M10 15v8M16 15v8M22 15v8"/>' +
+  // หัวรถ หลังคา กระจกหน้า และหน้ารถ
+  '<path class="top" d="M29 15h7l6-6h-7z"/>' +
+  '<path class="side" d="M29 15h7l4 4v7H29z"/>' +
+  '<path class="glass" d="M31 16.5h4.2l2.6 2.6H31z"/>' +
+  '<path class="glass" d="M36 15l6-6 4 4-6 6z"/>' +
+  '<path class="dark" d="M40 19l6-6v7l-6 6z"/>' +
+  '<path class="lamp" d="M42.5 21.2l2.5-2.5v1.6l-2.5 2.5z"/>' +
+  // ล้อ
+  '<ellipse class="wheel" cx="10" cy="27" rx="3.4" ry="3.4"/><ellipse class="hub" cx="10" cy="27" rx="1.3" ry="1.3"/>' +
+  '<ellipse class="wheel" cx="21" cy="27" rx="3.4" ry="3.4"/><ellipse class="hub" cx="21" cy="27" rx="1.3" ry="1.3"/>' +
+  '<ellipse class="wheel" cx="35" cy="27" rx="3.4" ry="3.4"/><ellipse class="hub" cx="35" cy="27" rx="1.3" ry="1.3"/>' +
+  '</svg>';
+
 /** เส้นทางทั้งหมดเป็น GeoJSON ships = [{ r, s }] จาก shipmentOf */
 export function shipGeoJSON(b, ships, sel = null) {
   const to = lngLatOf(b);
@@ -270,11 +311,19 @@ export function createTerrainMap(container, { onFail } = {}) {
       add(pin, at);
     }
     add(el('tm-buyer', `<i></i><span>${esc(b.name)}</span>`, { title: b.name }), bAt);
-    for (const { r, s } of ships.filter(x => x.s.status === 'transit')) {
-      add(el('tm-truck', '<svg viewBox="-12 -10 24 22" width="26" height="24" aria-hidden="true">' +
-        '<rect x="-11" y="-8" width="22" height="16" rx="4"/><rect class="w" x="-7" y="-4" width="9" height="7" rx="1"/>' +
-        '<circle cx="-5" cy="9" r="2.6"/><circle cx="6" cy="9" r="2.6"/></svg>',
-        { 'data-ship': s.key, title: `${r.f.name} · ${fmt(s.progress * 100)}% ของเส้นทาง` }), truckLngLat(r.f, b, s.progress));
+    for (const { r, s } of ships) {
+      const t = truckPlacement(r.f, b, s);
+      if (!t) continue;
+      const pct = `${fmt(s.progress * 100)}%`;
+      const text = s.status === 'transit' ? `กำลังส่ง ${pct}` : s.status === 'ready' ? 'รอออกรถ' : 'มีปัญหา';
+      const where = s.status === 'transit' ? `วิ่งไปแล้ว ${pct} ของเส้นทาง` : t.parked ? 'จอดอยู่ที่แปลง' : `หยุดที่ ${pct} ของเส้นทาง`;
+      // รถที่รอออกรถเป็นไอคอนเล็กไม่มีป้าย ส่วนรถที่วิ่งอยู่หรือมีปัญหาอยู่บนสุดเสมอ ไม่ให้ถูกบัง
+      const truck = el(`tm-truck tm-${s.status}${t.west ? ' west' : ''}${s.key === sel ? ' sel' : ''}`,
+        `${TRUCK_SVG}${s.status === 'ready' ? '' : `<span>${esc(text)}</span>`}`,
+        { 'data-ship': s.key, title: `รถของ ${r.f.name} เที่ยวที่ ${s.done + 1}/${s.trips} · ${where}` });
+      // จอดที่แปลงให้ลอยเหนือหมุดแปลง ไม่บังกัน ส่วนรถบนถนนให้ปลายหมุดชี้ที่ตำแหน่งรถพอดี
+      add(truck, t.at, { anchor: 'bottom', offset: t.parked ? [0, -6] : [0, 0] });
+      truck.style.zIndex = s.status === 'transit' ? 3 : s.status === 'problem' ? 2 : 1;
     }
 
     const sig = `${b.id}|${ships.map(x => x.s.key).join(',')}`;

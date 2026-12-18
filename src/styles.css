@@ -237,10 +237,28 @@ pre{margin:0;background:var(--sunk);border-radius:var(--r);padding:11px 12px;ove
 .tm-farm:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:50%}
 .tm-buyer i{display:block;width:20px;height:20px;border-radius:4px;background:var(--accent);border:2px solid var(--surface);box-shadow:0 1px 4px rgb(0 0 0/.35)}
 .tm-buyer span{left:50%;top:calc(100% + 4px);transform:translateX(-50%);font-weight:600;color:var(--accent-ink)}
-.tm-truck{cursor:pointer;filter:drop-shadow(0 1px 2px rgb(0 0 0/.4))}
-.tm-truck svg{display:block;fill:var(--ink)}
-.tm-truck svg rect:first-child{fill:var(--warn)}
-.tm-truck svg .w{fill:var(--surface)}
+.tm-truck{--tc:var(--warn);display:flex;flex-direction:column;align-items:center;cursor:pointer}
+.tm-truck.tm-ready{--tc:var(--ink-2)}
+.tm-truck.tm-problem{--tc:var(--crit)}
+.t3d{display:block;overflow:visible;filter:drop-shadow(0 1px 1.5px rgb(0 0 0/.35))}
+.t3d .top{fill:color-mix(in srgb,var(--tc) 62%,var(--surface))}
+.t3d .side{fill:var(--tc)}
+.t3d .dark{fill:color-mix(in srgb,var(--tc) 68%,var(--ink))}
+.t3d .line{stroke:color-mix(in srgb,var(--tc) 75%,var(--ink));stroke-width:.8;fill:none}
+.t3d .glass{fill:color-mix(in srgb,var(--surface) 80%,var(--tc))}
+.t3d .lamp{fill:var(--surface)}
+.t3d .wheel{fill:var(--ink);stroke:var(--surface);stroke-width:.6}
+.t3d .hub{fill:var(--line-2)}
+.t3d .sh{fill:var(--ink);opacity:.28}
+.tm-truck.west .t3d{transform:scaleX(-1)}
+.tm-truck.tm-transit .t3d{animation:tm-bob 1.6s ease-in-out infinite}
+.tm-truck .t3d{width:34px;height:25px}
+.tm-truck.tm-ready .t3d{width:26px;height:19px}
+.tm-truck.sel .t3d{width:42px;height:30px}
+.tm-truck span{order:-1;margin-bottom:1px;white-space:nowrap;font-size:.66rem;font-weight:600;color:var(--surface);background:var(--tc);padding:0 7px;border-radius:999px;line-height:1.6;box-shadow:0 1px 3px rgb(0 0 0/.3)}
+@keyframes tm-bob{0%,100%{translate:0 0}50%{translate:0 -1.5px}}
+.ln-truck{--tc:var(--warn);display:inline-block;margin-right:6px;vertical-align:middle}
+.ln-truck .t3d{width:26px;height:19px}
 .ln{display:inline-block;width:22px;height:0;border-top:3px solid var(--ink-3);margin-right:6px;vertical-align:middle}
 .ln-planned{border-top-style:dotted;border-color:var(--ink-3)}
 .ln-ready{border-top-style:dashed;border-color:var(--ink-2)}

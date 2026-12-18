@@ -42,3 +42,22 @@ test('GeoJSON มีหนึ่งเส้นต่อหนึ่งคู่
   const [[w1], [e1]] = shipBounds(b, []);
   assert.ok(e1 - w1 >= 0.25, 'จุดเดียวต้องมีกรอบกว้างพอ ไม่ซูมลึกเกิน');
 });
+
+test('รถจอดที่แปลงเมื่อรอออกรถ วิ่งตามสัดส่วนเวลาเมื่อกำลังส่ง และไม่แสดงเมื่อยังไม่มีรถ', async () => {
+  const { truckPlacement } = await import('../src/terrain-map.js');
+  const f = { lat: 17, lon: 101 }, b = { lat: 16, lon: 100 };
+  assert.equal(truckPlacement(f, b, { status: 'planned', progress: 0 }), null);
+  assert.equal(truckPlacement(f, b, { status: 'delivered', progress: 0 }), null);
+
+  const ready = truckPlacement(f, b, { status: 'ready', progress: 0 });
+  assert.deepEqual(ready.at, [101, 17]);
+  assert.equal(ready.parked, true);
+  assert.equal(ready.west, true, 'ปลายทางอยู่ทางตะวันตก ไอคอนต้องหันซ้าย');
+
+  const moving = truckPlacement(f, b, { status: 'transit', progress: 0.5 });
+  assert.deepEqual(moving.at, [100.5, 16.5]);
+  assert.equal(moving.parked, false);
+
+  const stuck = truckPlacement(f, b, { status: 'problem', progress: 0.25 });
+  assert.deepEqual(stuck.at, [100.75, 16.75]);
+});
