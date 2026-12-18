@@ -252,9 +252,10 @@ pre{margin:0;background:var(--sunk);border-radius:var(--r);padding:11px 12px;ove
 .t3d .sh{fill:var(--ink);opacity:.28}
 .tm-truck.west .t3d{transform:scaleX(-1)}
 .tm-truck.tm-transit .t3d{animation:tm-bob 1.6s ease-in-out infinite}
-.tm-truck.tm-ready .t3d{width:34px;height:25px}
-.tm-truck.sel .t3d{width:62px;height:45px}
-.tm-truck span{order:-1;margin-bottom:2px;white-space:nowrap;font-size:.7rem;font-weight:600;color:var(--surface);background:var(--tc);padding:0 7px;border-radius:999px;line-height:1.6;box-shadow:0 1px 3px rgb(0 0 0/.3)}
+.tm-truck .t3d{width:34px;height:25px}
+.tm-truck.tm-ready .t3d{width:26px;height:19px}
+.tm-truck.sel .t3d{width:42px;height:30px}
+.tm-truck span{order:-1;margin-bottom:1px;white-space:nowrap;font-size:.66rem;font-weight:600;color:var(--surface);background:var(--tc);padding:0 7px;border-radius:999px;line-height:1.6;box-shadow:0 1px 3px rgb(0 0 0/.3)}
 @keyframes tm-bob{0%,100%{translate:0 0}50%{translate:0 -1.5px}}
 .ln-truck{--tc:var(--warn);display:inline-block;margin-right:6px;vertical-align:middle}
 .ln-truck .t3d{width:26px;height:19px}
