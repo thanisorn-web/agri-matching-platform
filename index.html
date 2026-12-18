@@ -168,7 +168,7 @@ img{max-width:100%}
       </div>
       <div class="panel">
         <div class="phead"><h2>ติดตามการขนส่ง</h2><p id="b-shipsum">–</p></div>
-        <div class="mapbox"><svg id="b-map" role="img" aria-label="แผนที่เส้นทางขนส่งจากแปลงถึงผู้ประกอบการ"></svg></div>
+        <div class="mapbox"><div id="b-terrain" class="terrain" role="region" aria-label="แผนที่ภูมิประเทศ เส้นทางขนส่งจากแปลงถึงผู้ประกอบการ"></div><svg id="b-map" role="img" aria-label="แผนผังเส้นทางขนส่งจากแปลงถึงผู้ประกอบการ" hidden></svg></div>
         <div class="legend">
           <span><span class="ln ln-planned"></span>รอเกษตรกรยืนยัน</span>
           <span><span class="ln ln-ready"></span>รอออกรถ</span>
@@ -177,7 +177,7 @@ img{max-width:100%}
           <span><span class="ln ln-problem"></span>มีปัญหา</span>
         </div>
         <div class="scroll"><table id="b-ship"></table></div>
-        <div class="note note-mut">กดออกรถได้เมื่อเกษตรกรยืนยันข้อเสนอในหน้าเกษตรกรแล้ว ตำแหน่งรถบนแผนที่ประมาณจากเวลาที่ออกรถเทียบกับเวลาเดินทาง (ยังไม่ได้เชื่อม GPS ของรถ) แผนที่เป็นแผนผังจากพิกัด ไม่ใช่แผนที่ถนน</div>
+        <div class="note note-mut">กดออกรถได้เมื่อเกษตรกรยืนยันข้อเสนอในหน้าเกษตรกรแล้ว ตำแหน่งรถบนแผนที่ประมาณจากเวลาที่ออกรถเทียบกับเวลาเดินทาง (ยังไม่ได้เชื่อม GPS ของรถ) แผนที่ภูมิประเทศใช้ข้อมูลความสูงจาก Terrain Tiles และแผนที่จาก OpenStreetMap ลากด้วยคลิกขวาหรือสองนิ้วเพื่อเอียงและหมุน เส้นทางเป็นเส้นตรงระหว่างจุด ไม่ใช่เส้นทางถนน ถ้าโหลดแผนที่ไม่ได้จะแสดงแผนผังจากพิกัดแทน</div>
       </div>
       <div class="panel">
         <div class="phead"><h2>ทางเลือกทั้งหมดบน Pareto front</h2><p>คลิกจุดใดก็ได้เพื่อเลือกแผนนั้น</p></div>

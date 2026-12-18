@@ -12,6 +12,7 @@ import {
   STATUS, shipmentOf, dispatchTrip, arriveTrip, setProblem, shipmentSummary, farmDeleteImpact, removeFarm
 } from './shipment.js';
 import { fmt, esc, thDateFull, pairKey } from './format.js';
+import { createTerrainMap } from './terrain-map.js';
 import { save, clearStore } from './store.js';
 import { currentPlan, currentPlanIndex, selectedFarm, selectedBuyer } from './state.js';
 import { canSee, ownsFarm, ownsBuyer, mergeMembers, callApi, backend } from './members.js';
@@ -552,7 +553,25 @@ function renderShipping() {
     : '<tbody><tr><td class="sub">ยังไม่มีเที่ยวขนส่งในแผนนี้</td></tr></tbody>';
 }
 
+// แผนที่ภูมิประเทศ (MapLibre) สร้างครั้งแรกที่วาด ถ้าใช้ไม่ได้จะสลับไปแสดงแผนผัง SVG ด้านล่าง
+let terrainMap = null;
+let lastShipMap = null;
+
 function drawShipMap(b, ships) {
+  lastShipMap = [b, ships];
+  terrainMap ??= createTerrainMap($('b-terrain'), {
+    onFail: () => {
+      $('b-terrain').hidden = true;
+      $('b-map').removeAttribute('hidden');   // SVGElement ไม่มีพร็อพเพอร์ตี hidden ต้องลบแอตทริบิวต์เอง
+      if (lastShipMap) drawShipSchematic(...lastShipMap);
+    }
+  });
+  if (terrainMap.failed) drawShipSchematic(b, ships);
+  else terrainMap.update(b, ships, S.shipSel, status => STATUS[status].label);
+}
+
+/** แผนผังจากพิกัดระนาบ ใช้เมื่อโหลดแผนที่ภูมิประเทศไม่ได้ */
+function drawShipSchematic(b, ships) {
   const svg = $('b-map');
   const pts = [{ x: b.x, y: b.y }, ...ships.map(({ r }) => r.f)];
   let x0 = Math.min(...pts.map(p => p.x)) - 30, x1 = Math.max(...pts.map(p => p.x)) + 60;
