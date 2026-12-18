@@ -237,10 +237,25 @@ pre{margin:0;background:var(--sunk);border-radius:var(--r);padding:11px 12px;ove
 .tm-farm:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:50%}
 .tm-buyer i{display:block;width:20px;height:20px;border-radius:4px;background:var(--accent);border:2px solid var(--surface);box-shadow:0 1px 4px rgb(0 0 0/.35)}
 .tm-buyer span{left:50%;top:calc(100% + 4px);transform:translateX(-50%);font-weight:600;color:var(--accent-ink)}
-.tm-truck{cursor:pointer;filter:drop-shadow(0 1px 2px rgb(0 0 0/.4))}
-.tm-truck svg{display:block;fill:var(--ink)}
-.tm-truck svg rect:first-child{fill:var(--warn)}
-.tm-truck svg .w{fill:var(--surface)}
+.tm-truck{--tc:var(--warn);display:flex;flex-direction:column;align-items:center;cursor:pointer;filter:drop-shadow(0 2px 3px rgb(0 0 0/.35))}
+.tm-truck.tm-ready{--tc:var(--ink-2)}
+.tm-truck.tm-problem{--tc:var(--crit)}
+.tm-truck b{position:relative;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--tc);border:2px solid var(--surface)}
+.tm-truck b::after{content:"";position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);border:6px solid transparent;border-top:7px solid var(--tc);border-bottom:0}
+.tm-truck.tm-transit b::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px solid var(--tc);opacity:0;animation:tm-ping 2s ease-out infinite}
+.tm-truck svg{display:block;fill:var(--surface)}
+.tm-truck svg .w{fill:var(--tc)}
+.tm-truck.west svg{transform:scaleX(-1)}
+.tm-truck.sel b{width:40px;height:40px}
+.tm-truck.tm-ready b{width:26px;height:26px}
+.tm-truck.tm-ready svg{width:15px;height:15px}
+.tm-truck.tm-ready b::after{border-width:4px;border-top-width:5px;bottom:-6px}
+.tm-truck span{order:-1;margin-bottom:4px;white-space:nowrap;font-size:.7rem;font-weight:600;color:var(--surface);background:var(--tc);padding:0 7px;border-radius:999px;line-height:1.6}
+.tm-truck{padding-bottom:7px}
+@keyframes tm-ping{0%{transform:scale(.8);opacity:.9}100%{transform:scale(1.5);opacity:0}}
+.ln-truck{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--warn);margin-right:6px;vertical-align:middle}
+.ln-truck svg{display:block;width:12px;height:12px;fill:var(--surface)}
+.ln-truck svg .w{fill:var(--warn)}
 .ln{display:inline-block;width:22px;height:0;border-top:3px solid var(--ink-3);margin-right:6px;vertical-align:middle}
 .ln-planned{border-top-style:dotted;border-color:var(--ink-3)}
 .ln-ready{border-top-style:dashed;border-color:var(--ink-2)}

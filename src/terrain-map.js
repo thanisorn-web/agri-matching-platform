@@ -67,6 +67,30 @@ export function truckLngLat(farm, buyer, progress) {
   return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
 }
 
+/**
+ * ตำแหน่งและท่าทางของรถหนึ่งคัน หรือ null ถ้ายังไม่มีรถ (รอเกษตรกรยืนยัน หรือส่งครบแล้ว)
+ *   ready    จอดรอที่แปลง
+ *   transit  อยู่บนเส้นทางตามสัดส่วนเวลาที่วิ่งไปแล้ว
+ *   problem  หยุดอยู่ที่จุดล่าสุด (ถ้ายังไม่ออกรถก็อยู่ที่แปลง)
+ * west = true เมื่อรถวิ่งไปทางตะวันตก ใช้กลับด้านไอคอนให้หันหน้าไปทางปลายทาง
+ */
+export function truckPlacement(farm, buyer, s) {
+  if (!['ready', 'transit', 'problem'].includes(s.status)) return null;
+  const progress = s.status === 'ready' ? 0 : s.progress ?? 0;
+  return {
+    at: truckLngLat(farm, buyer, progress),
+    parked: progress === 0,
+    west: lngLatOf(buyer)[0] < lngLatOf(farm)[0]
+  };
+}
+
+/** ไอคอนรถบรรทุกมองด้านข้าง หันหน้าไปทางขวา */
+export const TRUCK_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">' +
+  '<path d="M1.5 5.5h12v10h-12z"/><path d="M13.5 8.5h4.6l3.9 4v3h-8.5z"/>' +
+  '<path class="w" d="M15 10h2.7l2.3 2.4h-5z"/>' +
+  '<circle cx="6" cy="17" r="2.4"/><circle cx="17.5" cy="17" r="2.4"/>' +
+  '<circle class="w" cx="6" cy="17" r="0.9"/><circle class="w" cx="17.5" cy="17" r="0.9"/></svg>';
+
 /** เส้นทางทั้งหมดเป็น GeoJSON ships = [{ r, s }] จาก shipmentOf */
 export function shipGeoJSON(b, ships, sel = null) {
   const to = lngLatOf(b);
@@ -270,11 +294,19 @@ export function createTerrainMap(container, { onFail } = {}) {
       add(pin, at);
     }
     add(el('tm-buyer', `<i></i><span>${esc(b.name)}</span>`, { title: b.name }), bAt);
-    for (const { r, s } of ships.filter(x => x.s.status === 'transit')) {
-      add(el('tm-truck', '<svg viewBox="-12 -10 24 22" width="26" height="24" aria-hidden="true">' +
-        '<rect x="-11" y="-8" width="22" height="16" rx="4"/><rect class="w" x="-7" y="-4" width="9" height="7" rx="1"/>' +
-        '<circle cx="-5" cy="9" r="2.6"/><circle cx="6" cy="9" r="2.6"/></svg>',
-        { 'data-ship': s.key, title: `${r.f.name} · ${fmt(s.progress * 100)}% ของเส้นทาง` }), truckLngLat(r.f, b, s.progress));
+    for (const { r, s } of ships) {
+      const t = truckPlacement(r.f, b, s);
+      if (!t) continue;
+      const pct = `${fmt(s.progress * 100)}%`;
+      const text = s.status === 'transit' ? `กำลังส่ง ${pct}` : s.status === 'ready' ? 'รอออกรถ' : 'มีปัญหา';
+      const where = s.status === 'transit' ? `วิ่งไปแล้ว ${pct} ของเส้นทาง` : t.parked ? 'จอดอยู่ที่แปลง' : `หยุดที่ ${pct} ของเส้นทาง`;
+      // รถที่รอออกรถเป็นไอคอนเล็กไม่มีป้าย ส่วนรถที่วิ่งอยู่หรือมีปัญหาอยู่บนสุดเสมอ ไม่ให้ถูกบัง
+      const truck = el(`tm-truck tm-${s.status}${t.west ? ' west' : ''}${s.key === sel ? ' sel' : ''}`,
+        `<b>${TRUCK_SVG}</b>${s.status === 'ready' ? '' : `<span>${esc(text)}</span>`}`,
+        { 'data-ship': s.key, title: `รถของ ${r.f.name} เที่ยวที่ ${s.done + 1}/${s.trips} · ${where}` });
+      // จอดที่แปลงให้ลอยเหนือหมุดแปลง ไม่บังกัน ส่วนรถบนถนนให้ปลายหมุดชี้ที่ตำแหน่งรถพอดี
+      add(truck, t.at, { anchor: 'bottom', offset: t.parked ? [0, -8] : [0, 0] });
+      truck.style.zIndex = s.status === 'transit' ? 3 : s.status === 'problem' ? 2 : 1;
     }
 
     const sig = `${b.id}|${ships.map(x => x.s.key).join(',')}`;
