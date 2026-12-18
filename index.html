@@ -7,13 +7,35 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="./src/styles.css">
+<link rel="stylesheet" href="./src/styles.css?v=0.2.0">
 <style>
 :root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 body{margin:0}
 img{max-width:100%}
 [hidden]{display:none!important}
 </style>
+<script type="importmap">
+{
+  "imports": {
+    "./src/account.js": "./src/account.js?v=0.2.0",
+    "./src/cloud.js": "./src/cloud.js?v=0.2.0",
+    "./src/data.js": "./src/data.js?v=0.2.0",
+    "./src/engine.js": "./src/engine.js?v=0.2.0",
+    "./src/format.js": "./src/format.js?v=0.2.0",
+    "./src/io.js": "./src/io.js?v=0.2.0",
+    "./src/local-backend.js": "./src/local-backend.js?v=0.2.0",
+    "./src/main.js": "./src/main.js?v=0.2.0",
+    "./src/market-shape.js": "./src/market-shape.js?v=0.2.0",
+    "./src/members.js": "./src/members.js?v=0.2.0",
+    "./src/register.js": "./src/register.js?v=0.2.0",
+    "./src/shipment.js": "./src/shipment.js?v=0.2.0",
+    "./src/state.js": "./src/state.js?v=0.2.0",
+    "./src/store.js": "./src/store.js?v=0.2.0",
+    "./src/terrain-map.js": "./src/terrain-map.js?v=0.2.0",
+    "./src/ui.js": "./src/ui.js?v=0.2.0"
+  }
+}
+</script>
 </head>
 <body>
 <a class="skip" href="#main">ข้ามไปเนื้อหาหลัก</a>
@@ -336,9 +358,10 @@ WHERE {
 </main>
 <footer class="sitefoot"><div class="wrap">
   <div><b>ตลาดจับคู่เกษตร ภาคเหนือตอนล่าง 1</b>
-  <p>ต้นแบบงานวิจัยการประยุกต์ใช้ออนโทโลยีกับฐานข้อมูลอุปสงค์และอุปทานสินค้าเกษตร กรณีศึกษากล้วยน้ำหว้ามะลิอ่อง ข้อมูลเกษตรกรและราคาในหน้านี้เป็นค่าสาธิต</p></div>
+  <p>ต้นแบบงานวิจัยการประยุกต์ใช้ออนโทโลยีกับฐานข้อมูลอุปสงค์และอุปทานสินค้าเกษตร กรณีศึกษากล้วยน้ำหว้ามะลิอ่อง ข้อมูลเกษตรกรและราคาในหน้านี้เป็นค่าสาธิต</p>
+  <p class="appver" title="เลขรุ่นและวันที่อัปเดตล่าสุด">รุ่น 0.2.0 · อัปเดต 19 ธ.ค. 2569</p></div>
   <nav aria-label="ลิงก์ท้ายหน้า"><a href="./account.html#register">สมัครสมาชิก</a><a href="./account.html#login">เข้าสู่ระบบ</a><a href="#m-listings">ผลผลิตพร้อมขาย</a></nav>
 </div></footer>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./src/main.js?v=0.2.0"></script>
 </body>
 </html>
